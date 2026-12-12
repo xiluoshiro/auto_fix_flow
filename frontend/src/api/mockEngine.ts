@@ -1,4 +1,5 @@
 import {
+  INITIAL_GLOBAL_POLICY,
   INITIAL_POLICIES,
   INITIAL_RUNS,
   INITIAL_RUNNER_NODES,
@@ -10,6 +11,7 @@ import {
   type AuthUser,
   type CreateRunPayload,
   type GateMode,
+  type GlobalPipelinePolicy,
   type HumanActionType,
   type JenkinsDiffCase,
   type LogLine,
@@ -55,6 +57,7 @@ const ALL_STAGE_ORDER: StageKey[] = STAGE_DEFINITIONS.map((s) => s.key);
 
 class MockPipelineEngine {
   private runs: PipelineRun[] = structuredClone(INITIAL_RUNS);
+  private globalPolicy: GlobalPipelinePolicy = structuredClone(INITIAL_GLOBAL_POLICY);
   private policies: RepoPolicy[] = structuredClone(INITIAL_POLICIES);
   private nodes: RunnerNode[] = structuredClone(INITIAL_RUNNER_NODES);
   private currentUser: AuthUser = {
@@ -80,6 +83,7 @@ class MockPipelineEngine {
   getSnapshot() {
     return {
       runs: this.runs,
+      globalPolicy: this.globalPolicy,
       policies: this.policies,
       nodes: this.nodes,
       currentUser: this.currentUser,
@@ -88,9 +92,9 @@ class MockPipelineEngine {
 
   setUserRole(role: UserRole) {
     const names: Record<UserRole, string> = {
-      viewer: '王工 (只读)',
-      reviewer: '张工 (审批人)',
-      admin: '陈工 (管理员)',
+      viewer: '王工 (viewer)',
+      reviewer: '张工 (reviewer)',
+      admin: '陈工 (admin)',
     };
     this.currentUser = {
       ...this.currentUser,
@@ -204,11 +208,28 @@ class MockPipelineEngine {
     });
   }
 
+  updateGlobalPolicy(updated: GlobalPipelinePolicy) {
+    this.globalPolicy = {
+      ...structuredClone(updated),
+      updatedBy: this.currentUser.name,
+      updatedAt: nowDateTime(),
+    };
+    this.emit();
+  }
+
   updateRepoPolicy(updated: RepoPolicy) {
     this.policies = this.policies.map((p) =>
-      p.repoKey === updated.repoKey
-        ? { ...structuredClone(updated), updatedBy: this.currentUser.name, updatedAt: nowDateTime() }
-        : p,
+      p.repoKey === updated.repoKey ? structuredClone(updated) : p,
+    );
+    this.emit();
+  }
+
+  updateRunnerNode(
+    nodeId: string,
+    patch: Partial<Pick<RunnerNode, 'maxConcurrency' | 'makeJobsCap' | 'queues' | 'status'>>,
+  ) {
+    this.nodes = this.nodes.map((n) =>
+      n.nodeId === nodeId ? { ...n, ...patch, lastHeartbeat: '刚刚' } : n,
     );
     this.emit();
   }
@@ -390,32 +411,45 @@ class MockPipelineEngine {
     const runSnap = this.getRun(runId);
     if (!runSnap) return;
 
-    // External long-wait stages enter WAITING_EXTERNAL first until fast-forwarded or MR merged
-    if (stageKey === 'jenkins_full_ci' || stageKey === 'post_merge_sync') {
+    // External Jenkins CI stays RUNNING while polling; post_merge_sync finishes MR creation as COMPLETED
+    if (stageKey === 'jenkins_full_ci') {
       this.updateRun(runId, (run) => {
         const stage = run.stages[stageKey];
         const att = stage.attempts.find((a) => a.attempt === attemptNum);
         if (att) {
-          att.status = 'WAITING_EXTERNAL';
-          if (stageKey === 'jenkins_full_ci') {
-            att.jenkinsInfo = {
-              jobName: 'Storage-Full-Regression-6H',
-              buildNumber: 4600 + attemptNum,
-              buildUrl: `https://jenkins.internal.local/job/Storage-Full-Regression-6H/${4600 + attemptNum}/`,
-              baselineBranch: `upstream/${run.baseBranch}`,
-              mrForkBranch: `fork/ai-check/${run.ticketId}`,
-              elapsedMinutes: 15,
-              estimatedTotalMinutes: 360,
-              pollIntervalMinutes: 15,
-              nextPollInMinutes: 15,
-              buildSlotReleased: true,
-              externalState: 'RUNNING',
-              diffCases: [],
-            };
-          }
+          att.status = 'RUNNING';
+          att.jenkinsInfo = {
+            jobName: 'Storage-Full-Regression-6H',
+            buildNumber: 4600 + attemptNum,
+            buildUrl: `https://jenkins.internal.local/job/Storage-Full-Regression-6H/${4600 + attemptNum}/`,
+            baselineBranch: `upstream/${run.baseBranch}`,
+            mrForkBranch: `fork/ai-check/${run.ticketId}`,
+            elapsedMinutes: 15,
+            estimatedTotalMinutes: 360,
+            pollIntervalMinutes: 15,
+            nextPollInMinutes: 15,
+            buildSlotReleased: true,
+            externalState: 'RUNNING',
+            diffCases: [],
+          };
         }
-        stage.status = 'WAITING_EXTERNAL';
-        run.status = 'WAITING_EXTERNAL';
+        stage.status = 'RUNNING';
+        run.status = 'RUNNING';
+        run.updatedAt = nowDateTime();
+        return run;
+      });
+      return;
+    }
+
+    if (stageKey === 'post_merge_sync') {
+      this.updateRun(runId, (run) => {
+        const stage = run.stages[stageKey];
+        const att = stage.attempts.find((a) => a.attempt === attemptNum);
+        if (att) {
+          att.status = 'PENDING';
+        }
+        stage.status = 'PENDING';
+        run.status = 'COMPLETED';
         run.updatedAt = nowDateTime();
         return run;
       });

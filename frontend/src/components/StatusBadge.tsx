@@ -21,12 +21,6 @@ const STATUS_MAP: Record<StageStatus | RunStatus, StatusMeta> = {
     textClass: 'text-blue-700',
     mode: 'spin',
   },
-  WAITING_EXTERNAL: {
-    label: '等待外部',
-    dotClass: 'bg-sky-500',
-    textClass: 'text-sky-700',
-    mode: 'dot',
-  },
   WAITING_HUMAN: {
     label: '待审批',
     dotClass: 'bg-amber-500',
@@ -45,8 +39,14 @@ const STATUS_MAP: Record<StageStatus | RunStatus, StatusMeta> = {
     textClass: 'text-emerald-700',
     mode: 'check',
   },
+  REJECTED: {
+    label: '已驳回',
+    dotClass: 'text-rose-600',
+    textClass: 'text-rose-700',
+    mode: 'x',
+  },
   FAILED: {
-    label: '失败',
+    label: '已驳回',
     dotClass: 'text-rose-600',
     textClass: 'text-rose-700',
     mode: 'x',

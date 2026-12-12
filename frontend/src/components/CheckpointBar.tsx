@@ -43,12 +43,16 @@ export function CheckpointBar({
 
   const isWaitingHuman = stage.status === 'WAITING_HUMAN';
   const isRunning = stage.status === 'RUNNING';
-  const isWaitingExternal = stage.status === 'WAITING_EXTERNAL';
+  const isRejected = stage.status === 'REJECTED' || stage.status === 'FAILED';
+  const isJenkinsRunning =
+    isRunning &&
+    activeStageKey === 'jenkins_full_ci' &&
+    currentAttempt?.jenkinsInfo?.externalState === 'RUNNING';
   const hasRegression =
     activeStageKey === 'jenkins_full_ci' &&
     currentAttempt?.jenkinsInfo?.diffCases.some((c) => c.verdict === 'CODE_REGRESSION');
 
-  if (!isWaitingHuman && !isRunning && !isWaitingExternal) {
+  if (!isWaitingHuman && !isRunning && !isRejected) {
     return null;
   }
 
@@ -83,7 +87,9 @@ export function CheckpointBar({
         className={`rounded-lg border px-4 py-2.5 ${
           isWaitingHuman
             ? 'border-amber-200 bg-amber-50/70'
-            : 'border-zinc-200 bg-white'
+            : isRejected
+              ? 'border-rose-200 bg-rose-50/60'
+              : 'border-zinc-200 bg-white'
         }`}
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -92,27 +98,27 @@ export function CheckpointBar({
               className={`inline-flex h-2 w-2 rounded-full ${
                 isWaitingHuman
                   ? 'bg-amber-500'
-                  : isRunning
-                    ? 'animate-pulse bg-blue-600'
-                    : 'bg-sky-500'
+                  : isRejected
+                    ? 'bg-rose-500'
+                    : 'animate-pulse bg-blue-600'
               }`}
             />
             <div>
               <span className="font-semibold text-zinc-900">
                 {isWaitingHuman && `${stageTitle} · 等待人工审批`}
-                {isRunning && `${stageTitle} · 执行中`}
-                {isWaitingExternal && `${stageTitle} · 等待外部结果`}
+                {isRunning && `${stageTitle} · 运行中`}
+                {isRejected && `${stageTitle} · 已驳回`}
               </span>
               {!canAct && (
                 <span className="ml-2 text-[11px] text-zinc-500">
-                  （当前为只读权限，请在右上角切换为审批人）
+                  （当前为 viewer 只读权限，请在右上角切换为 reviewer / admin）
                 </span>
               )}
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {isRunning && (
+            {isRunning && !isJenkinsRunning && (
               <button
                 type="button"
                 disabled={!canAct}
@@ -124,7 +130,7 @@ export function CheckpointBar({
               </button>
             )}
 
-            {isWaitingExternal && activeStageKey === 'jenkins_full_ci' && (
+            {isJenkinsRunning && (
               <button
                 type="button"
                 disabled={!canAct}
@@ -133,6 +139,18 @@ export function CheckpointBar({
               >
                 <FastForward className="h-3.5 w-3.5" />
                 <span>快进 CI (Mock)</span>
+              </button>
+            )}
+
+            {isRejected && (
+              <button
+                type="button"
+                disabled={!canAct}
+                onClick={() => openModal('REJECT')}
+                className="inline-flex items-center gap-1.5 rounded-md bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-50"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>补充意见并重试</span>
               </button>
             )}
 

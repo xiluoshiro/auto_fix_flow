@@ -5,18 +5,27 @@ import {
   type CreateRunPayload,
   type DemoScenario,
   type GateMode,
+  type GlobalPipelinePolicy,
   type RepoPolicy,
   type StageKey,
 } from '../types/pipeline';
 
 interface CreateRunModalProps {
+  globalPolicy: GlobalPipelinePolicy;
   policies: RepoPolicy[];
   enableMockTrigger: boolean;
   onClose: () => void;
   onSubmit: (payload: CreateRunPayload) => void;
 }
 
+const SCENARIO_LABEL: Record<DemoScenario, string> = {
+  A_SMOOTH: '顺畅路径',
+  B_AI_DRIFT_STEER: 'AI 跑偏模拟',
+  C_JENKINS_REGRESSION: 'CI 回归模拟',
+};
+
 export function CreateRunModal({
+  globalPolicy,
   policies,
   enableMockTrigger,
   onClose,
@@ -30,7 +39,9 @@ export function CreateRunModal({
   const [title, setTitle] = useState('高并发节点下线后偶发索引压缩空指针崩溃');
   const [baseBranch, setBaseBranch] = useState(selectedPolicy.defaultBaseBranch);
   const [tVersion, setTVersion] = useState('T-20261213-01');
-  const [deploymentTopology, setDeploymentTopology] = useState(selectedPolicy.defaultDeploymentTopology);
+  const [deploymentTopology, setDeploymentTopology] = useState(
+    selectedPolicy.defaultDeploymentTopology,
+  );
   const [moduleHint, setModuleHint] = useState('src/storage/compaction');
   const [description, setDescription] = useState(
     'T 版本压测环境中下线 1 个存储节点并触发后台 compaction，storage_server 约 3 分钟内触发 SIGSEGV。',
@@ -42,7 +53,7 @@ export function CreateRunModal({
   const [showExtensionStages, setShowExtensionStages] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [stageGates, setStageGates] = useState<Record<StageKey, GateMode>>({
-    ...selectedPolicy.stageGates,
+    ...globalPolicy.stageGates,
   });
 
   const handleRepoChange = (newKey: string) => {
@@ -51,7 +62,6 @@ export function CreateRunModal({
     if (p) {
       setBaseBranch(p.defaultBaseBranch);
       setDeploymentTopology(p.defaultDeploymentTopology);
-      setStageGates({ ...p.stageGates });
     }
   };
 
@@ -208,10 +218,10 @@ export function CreateRunModal({
                 ) : (
                   <ChevronRight className="h-3.5 w-3.5 text-zinc-500" />
                 )}
-                <span>高级选项（审批节点开关{enableMockTrigger ? '与演示剧本' : ''}）</span>
+                <span>高级选项（审批节点开关{enableMockTrigger ? '与联调模拟' : ''}）</span>
               </span>
               {enableMockTrigger && (
-                <span className="font-mono text-[11px] text-zinc-500">{scenario}</span>
+                <span className="text-[11px] text-zinc-500">{SCENARIO_LABEL[scenario]}</span>
               )}
             </button>
 
@@ -219,12 +229,27 @@ export function CreateRunModal({
               <div className="space-y-3 border-t border-zinc-200 p-3.5">
                 {enableMockTrigger && (
                   <div>
-                    <div className="mb-1.5 font-medium text-zinc-700">演示剧本</div>
+                    <div className="mb-1 font-medium text-zinc-700">Mock 执行结果模拟</div>
+                    <p className="mb-2 text-[11px] text-zinc-500">
+                      仅用于当前离线联调时模拟不同流程分支（正式接入内网编译与 CI 后无此选项）：
+                    </p>
                     <div className="grid gap-2 sm:grid-cols-3">
                       {[
-                        { id: 'A_SMOOTH' as DemoScenario, title: '顺畅路径', desc: '全流程一次通过' },
-                        { id: 'B_AI_DRIFT_STEER' as DemoScenario, title: '跑偏打断', desc: '演练停止并补充提示' },
-                        { id: 'C_JENKINS_REGRESSION' as DemoScenario, title: 'CI 回归重修', desc: '对比差异后回退修复' },
+                        {
+                          id: 'A_SMOOTH' as DemoScenario,
+                          title: '顺畅路径',
+                          desc: '各步骤自动跑通并顺利生成 Draft MR',
+                        },
+                        {
+                          id: 'B_AI_DRIFT_STEER' as DemoScenario,
+                          title: 'AI 跑偏模拟',
+                          desc: '第 3 步改错文件卡死，用于演练「停止并补充提示」',
+                        },
+                        {
+                          id: 'C_JENKINS_REGRESSION' as DemoScenario,
+                          title: 'CI 回归模拟',
+                          desc: '第 5 步全量 CI 检出回归，用于演练「回退重修」',
+                        },
                       ].map((item) => (
                         <button
                           key={item.id}
@@ -237,7 +262,9 @@ export function CreateRunModal({
                           }`}
                         >
                           <div className="font-medium text-zinc-900">{item.title}</div>
-                          <div className="mt-0.5 text-[11px] text-zinc-500">{item.desc}</div>
+                          <div className="mt-0.5 text-[11px] leading-4 text-zinc-500">
+                            {item.desc}
+                          </div>
                         </button>
                       ))}
                     </div>
@@ -272,7 +299,9 @@ export function CreateRunModal({
                                 : 'border-zinc-200 bg-white text-zinc-700'
                             }`}
                           >
-                            <span className="truncate">{def.order}. {def.shortTitle}</span>
+                            <span className="truncate">
+                              {def.order}. {def.shortTitle}
+                            </span>
                             <span className="ml-1 font-mono text-[10px]">
                               {mode === 'MANUAL' ? '人工' : '自动'}
                             </span>

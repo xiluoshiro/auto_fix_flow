@@ -26,7 +26,7 @@ export function RunsListPage({
       ALL: runs.length,
       WAITING_HUMAN: runs.filter((r) => r.status === 'WAITING_HUMAN').length,
       RUNNING: runs.filter((r) => r.status === 'RUNNING').length,
-      WAITING_EXTERNAL: runs.filter((r) => r.status === 'WAITING_EXTERNAL').length,
+      REJECTED: runs.filter((r) => r.status === 'REJECTED' || r.status === 'FAILED' || r.status === 'ABORTED').length,
       COMPLETED: runs.filter((r) => r.status === 'COMPLETED').length,
     }),
     [runs],
@@ -35,7 +35,11 @@ export function RunsListPage({
   const filteredRuns = useMemo(() => {
     const q = query.trim().toLowerCase();
     return runs.filter((r) => {
-      if (statusFilter !== 'ALL' && r.status !== statusFilter) return false;
+      if (statusFilter === 'REJECTED') {
+        if (r.status !== 'REJECTED' && r.status !== 'FAILED' && r.status !== 'ABORTED') return false;
+      } else if (statusFilter !== 'ALL' && r.status !== statusFilter) {
+        return false;
+      }
       if (
         q &&
         !r.ticketId.toLowerCase().includes(q) &&
@@ -53,7 +57,7 @@ export function RunsListPage({
     { key: 'ALL', label: '全部', count: counts.ALL },
     { key: 'WAITING_HUMAN', label: '待审批', count: counts.WAITING_HUMAN },
     { key: 'RUNNING', label: '运行中', count: counts.RUNNING },
-    { key: 'WAITING_EXTERNAL', label: '等待外部', count: counts.WAITING_EXTERNAL },
+    { key: 'REJECTED', label: '已驳回', count: counts.REJECTED },
     { key: 'COMPLETED', label: '已完成', count: counts.COMPLETED },
   ];
 
@@ -165,8 +169,7 @@ export function RunsListPage({
                           if (st === 'PASSED') bar = 'bg-emerald-500';
                           else if (st === 'WAITING_HUMAN') bar = 'bg-amber-500';
                           else if (st === 'RUNNING') bar = 'bg-blue-500 animate-pulse';
-                          else if (st === 'WAITING_EXTERNAL') bar = 'bg-sky-500';
-                          else if (st === 'FAILED' || st === 'ABORTED') bar = 'bg-rose-500';
+                          else if (st === 'REJECTED' || st === 'FAILED' || st === 'ABORTED') bar = 'bg-rose-500';
                           return (
                             <span
                               key={def.key}

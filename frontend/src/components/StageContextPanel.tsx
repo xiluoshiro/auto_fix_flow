@@ -276,7 +276,7 @@ export function StageContextPanel({
               </div>
             </div>
 
-            {attempt.status === 'WAITING_EXTERNAL' && canAct && (
+            {attempt.status === 'RUNNING' && info.externalState === 'RUNNING' && canAct && (
               <button
                 type="button"
                 onClick={onFastForwardJenkins}
@@ -414,7 +414,7 @@ export function StageContextPanel({
           </div>
         </div>
 
-        {!merged && attempt.status === 'WAITING_EXTERNAL' && canAct && (
+        {!merged && attempt.status !== 'PASSED' && canAct && (
           <button
             type="button"
             onClick={onSimulateMrMerged}

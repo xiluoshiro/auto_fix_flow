@@ -1,4 +1,4 @@
-import { CheckCircle2, Circle, Loader2, Lock, PauseCircle, Unlock, XCircle } from 'lucide-react';
+import { CheckCircle2, Circle, Loader2, Lock, Unlock, XCircle } from 'lucide-react';
 import {
   STAGE_DEFINITIONS,
   type StageExecution,
@@ -28,8 +28,7 @@ function StepIcon({ status }: { status: StageStatus }) {
           <span className="h-2.5 w-2.5 rounded-full bg-amber-500 ring-2 ring-amber-200" />
         </span>
       );
-    case 'WAITING_EXTERNAL':
-      return <PauseCircle className="h-4 w-4 shrink-0 text-sky-600" />;
+    case 'REJECTED':
     case 'FAILED':
     case 'ABORTED':
       return <XCircle className="h-4 w-4 shrink-0 text-rose-600" />;

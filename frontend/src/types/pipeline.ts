@@ -14,17 +14,17 @@ export type StageKey = CoreStageKey | ExtensionStageKey;
 export type StageStatus =
   | 'PENDING'
   | 'RUNNING'
-  | 'WAITING_EXTERNAL'
   | 'WAITING_HUMAN'
   | 'PASSED'
+  | 'REJECTED'
   | 'FAILED'
   | 'ABORTED'
   | 'SKIPPED';
 
 export type RunStatus =
   | 'RUNNING'
-  | 'WAITING_EXTERNAL'
   | 'WAITING_HUMAN'
+  | 'REJECTED'
   | 'COMPLETED'
   | 'FAILED'
   | 'ABORTED';
@@ -252,6 +252,14 @@ export interface HumanActionRecord {
   createdAt: string;
 }
 
+export interface GlobalPipelinePolicy {
+  enableImBotNotify: boolean;
+  imBotChannel: string;
+  stageGates: Record<StageKey, GateMode>;
+  updatedBy: string;
+  updatedAt: string;
+}
+
 export interface RepoPolicy {
   repoKey: string;
   repoUrl: string;
@@ -259,17 +267,7 @@ export interface RepoPolicy {
   defaultBaseBranch: string;
   defaultDeploymentTopology: string;
   availableTopologies: string[];
-  defaultImage: string;
   makeCheckTarget: string;
-  runnerLabel: string;
-  makeJobs: number;
-  maxNodeConcurrency: number;
-  enableImBotNotify: boolean;
-  imBotChannel: string;
-  enableExtensionStages: boolean;
-  stageGates: Record<StageKey, GateMode>;
-  updatedBy: string;
-  updatedAt: string;
 }
 
 export interface PipelineRun {

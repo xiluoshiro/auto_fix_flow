@@ -87,7 +87,7 @@ export function App() {
                     : 'text-zinc-500 hover:text-zinc-900'
                 }`}
               >
-                <span>仓库策略</span>
+                <span>流程策略</span>
                 {activeNav === 'policies' && (
                   <span className="absolute inset-x-2 bottom-0 h-0.5 bg-zinc-950" />
                 )}
@@ -113,23 +113,23 @@ export function App() {
             </nav>
           </div>
 
-          <div className="flex items-center gap-3 text-xs">
+          <div className="flex items-center gap-2 text-xs">
             {config.dataSource === 'mock' && (
-              <span className="rounded border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-mono text-[11px] text-zinc-500">
+              <span className="inline-flex h-7 items-center rounded-md border border-zinc-200 bg-zinc-50 px-2.5 font-mono text-xs font-medium text-zinc-600">
                 Mock
               </span>
             )}
 
             {config.enableMockRoleSwitch && (
               <select
-                aria-label="切换演示角色"
+                aria-label="Switch demo role"
                 value={snapshot.currentUser.role}
                 onChange={(e) => mockEngine.setUserRole(e.target.value as UserRole)}
-                className="h-7 rounded-md border border-zinc-200 bg-white px-2 text-xs font-medium text-zinc-700 hover:border-zinc-300 focus:border-zinc-900 focus:outline-none"
+                className="h-7 cursor-pointer rounded-md border border-zinc-200 bg-white px-2.5 font-mono text-xs font-medium text-zinc-700 transition hover:border-zinc-300 focus:border-zinc-900 focus:outline-none"
               >
-                <option value="viewer">只读</option>
-                <option value="reviewer">审批人</option>
-                <option value="admin">管理员</option>
+                <option value="viewer">viewer</option>
+                <option value="reviewer">reviewer</option>
+                <option value="admin">admin</option>
               </select>
             )}
           </div>
@@ -162,17 +162,24 @@ export function App() {
           />
         ) : activeNav === 'policies' ? (
           <PoliciesPage
+            globalPolicy={snapshot.globalPolicy}
             policies={snapshot.policies}
             userRole={snapshot.currentUser.role}
-            onSavePolicy={(policy) => mockEngine.updateRepoPolicy(policy)}
+            onSaveGlobalPolicy={(policy) => mockEngine.updateGlobalPolicy(policy)}
+            onSaveRepoPolicy={(policy) => mockEngine.updateRepoPolicy(policy)}
           />
         ) : (
-          <NodesPage nodes={snapshot.nodes} />
+          <NodesPage
+            nodes={snapshot.nodes}
+            userRole={snapshot.currentUser.role}
+            onUpdateNode={(nodeId, patch) => mockEngine.updateRunnerNode(nodeId, patch)}
+          />
         )}
       </main>
 
       {showCreateModal && (
         <CreateRunModal
+          globalPolicy={snapshot.globalPolicy}
           policies={snapshot.policies}
           enableMockTrigger={config.enableMockTrigger}
           onClose={() => setShowCreateModal(false)}
