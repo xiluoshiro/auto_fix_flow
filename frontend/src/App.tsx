@@ -1,0 +1,191 @@
+import { useEffect, useState } from 'react';
+import { getAppConfig } from './api/config';
+import { mockEngine } from './api/mockEngine';
+import { CreateRunModal } from './components/CreateRunModal';
+import { NodesPage } from './pages/NodesPage';
+import { PoliciesPage } from './pages/PoliciesPage';
+import { RunDetailPage } from './pages/RunDetailPage';
+import { RunsListPage } from './pages/RunsListPage';
+import type { UserRole } from './types/pipeline';
+
+type NavTab = 'runs' | 'policies' | 'nodes';
+
+export function App() {
+  const config = getAppConfig();
+  const [snapshot, setSnapshot] = useState(() => mockEngine.getSnapshot());
+  const [activeNav, setActiveNav] = useState<NavTab>('runs');
+  const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  const [showCreateModal, setShowCreateModal] = useState(false);
+
+  useEffect(() => {
+    return mockEngine.subscribe(() => {
+      setSnapshot(mockEngine.getSnapshot());
+    });
+  }, []);
+
+  const selectedRun = selectedRunId
+    ? snapshot.runs.find((r) => r.id === selectedRunId) ?? null
+    : null;
+
+  const waitingCount = snapshot.runs.filter((r) => r.status === 'WAITING_HUMAN').length;
+
+  return (
+    <div className="min-h-screen bg-[#FAFAFA] text-zinc-900">
+      {/* Slim Single-Line Top Header */}
+      <header className="sticky top-0 z-30 h-12 border-b border-zinc-200 bg-white">
+        <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-4 px-5">
+          <div className="flex h-full items-center gap-6">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedRunId(null);
+                setActiveNav('runs');
+              }}
+              className="flex items-center gap-2 text-left"
+            >
+              <span className="flex h-6 w-6 items-center justify-center rounded bg-zinc-900 font-mono text-[11px] font-bold text-white">
+                AF
+              </span>
+              <span className="text-sm font-semibold tracking-tight text-zinc-950">
+                {config.appTitle}
+              </span>
+            </button>
+
+            <nav className="flex h-full items-center gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedRunId(null);
+                  setActiveNav('runs');
+                }}
+                className={`relative flex h-full items-center gap-1.5 px-3 text-xs font-medium transition ${
+                  activeNav === 'runs'
+                    ? 'text-zinc-950'
+                    : 'text-zinc-500 hover:text-zinc-900'
+                }`}
+              >
+                <span>任务</span>
+                {waitingCount > 0 && (
+                  <span className="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-800 tabular-nums">
+                    {waitingCount}
+                  </span>
+                )}
+                {activeNav === 'runs' && (
+                  <span className="absolute inset-x-2 bottom-0 h-0.5 bg-zinc-950" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedRunId(null);
+                  setActiveNav('policies');
+                }}
+                className={`relative flex h-full items-center px-3 text-xs font-medium transition ${
+                  activeNav === 'policies'
+                    ? 'text-zinc-950'
+                    : 'text-zinc-500 hover:text-zinc-900'
+                }`}
+              >
+                <span>仓库策略</span>
+                {activeNav === 'policies' && (
+                  <span className="absolute inset-x-2 bottom-0 h-0.5 bg-zinc-950" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedRunId(null);
+                  setActiveNav('nodes');
+                }}
+                className={`relative flex h-full items-center px-3 text-xs font-medium transition ${
+                  activeNav === 'nodes'
+                    ? 'text-zinc-950'
+                    : 'text-zinc-500 hover:text-zinc-900'
+                }`}
+              >
+                <span>构建节点</span>
+                {activeNav === 'nodes' && (
+                  <span className="absolute inset-x-2 bottom-0 h-0.5 bg-zinc-950" />
+                )}
+              </button>
+            </nav>
+          </div>
+
+          <div className="flex items-center gap-3 text-xs">
+            {config.dataSource === 'mock' && (
+              <span className="rounded border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-mono text-[11px] text-zinc-500">
+                Mock
+              </span>
+            )}
+
+            {config.enableMockRoleSwitch && (
+              <select
+                aria-label="切换演示角色"
+                value={snapshot.currentUser.role}
+                onChange={(e) => mockEngine.setUserRole(e.target.value as UserRole)}
+                className="h-7 rounded-md border border-zinc-200 bg-white px-2 text-xs font-medium text-zinc-700 hover:border-zinc-300 focus:border-zinc-900 focus:outline-none"
+              >
+                <option value="viewer">只读</option>
+                <option value="reviewer">审批人</option>
+                <option value="admin">管理员</option>
+              </select>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="mx-auto max-w-[1440px] px-5 py-5">
+        {selectedRun ? (
+          <RunDetailPage
+            run={selectedRun}
+            userRole={snapshot.currentUser.role}
+            onBack={() => setSelectedRunId(null)}
+            onToggleGate={(runId, stageKey) => mockEngine.toggleRunStageGate(runId, stageKey)}
+            onToggleExtensions={(runId, enabled) =>
+              mockEngine.toggleExtensionStages(runId, enabled)
+            }
+            onAction={(runId, stageKey, action, payload) =>
+              mockEngine.performHumanAction(runId, stageKey, action, payload)
+            }
+            onFastForwardJenkins={(runId) => mockEngine.fastForwardJenkins(runId)}
+            onSimulateMrMerged={(runId) => mockEngine.simulateMrMerged(runId)}
+          />
+        ) : activeNav === 'runs' ? (
+          <RunsListPage
+            runs={snapshot.runs}
+            enableMockTrigger={config.enableMockTrigger}
+            onSelectRun={(runId) => setSelectedRunId(runId)}
+            onOpenCreate={() => setShowCreateModal(true)}
+          />
+        ) : activeNav === 'policies' ? (
+          <PoliciesPage
+            policies={snapshot.policies}
+            userRole={snapshot.currentUser.role}
+            onSavePolicy={(policy) => mockEngine.updateRepoPolicy(policy)}
+          />
+        ) : (
+          <NodesPage nodes={snapshot.nodes} />
+        )}
+      </main>
+
+      {showCreateModal && (
+        <CreateRunModal
+          policies={snapshot.policies}
+          enableMockTrigger={config.enableMockTrigger}
+          onClose={() => setShowCreateModal(false)}
+          onSubmit={(payload) => {
+            const created = mockEngine.createRun(payload);
+            setShowCreateModal(false);
+            setActiveNav('runs');
+            setSelectedRunId(created.id);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+export default App;

@@ -87,7 +87,10 @@
 ### 3.3 AI Agent 调度落点与本机调试策略
 
 1. **V1 统一派发至框架宿主机**：为降低初期跨机环境适配复杂度，V1 阶段所有 AI 分析/编码任务统一派发至**框架容器所在宿主机**执行（环境确定且可自由调整），通过 `CodingAgentAdapter` 接口隔离内部类似 OpenCode / ClaudeCode 混合形态的具体 CLI 命令；外网后端联调阶段优先对接本机已安装的 `opencode`。
-2. **V2 演进预留（低优先级）**：在 `CodingAgentAdapter` 与任务调度上下文中提前预留 `user_context`（工号、内网验证 Token、Git Token），后续可平滑支持按登录用户独立凭证触发，或按需分配至多台执行节点。
+2. **跨机 `gdb-cli` 低带宽调试约束（机器 1 Agent 调试机器 2 容器）**：严禁将数 GB 的 core dump 或带调试符号的二进制文件拉回机器 1；`gdb-cli` 始终在**容器所在的执行节点（机器 2/3）本地就地执行**：
+   * **90% 常规场景（批处理快照）**：复现阶段结束由机器 2 本地确定性脚本自动跑批处理（`thread apply all bt`、`info locals`、`info registers`），仅将数 KB 的 `gdb_snapshot.log` 回传给机器 1 AI；
+   * **10% 疑难场景（按需文本追问）**：机器 1 的 AI Agent 通过极薄的远端工具代理（HTTP/SSH 调机器 2 Worker）向目标容器/core 发送单条 `gdb-cli` 指令，并截断返回 16~32 KB 纯文本结果，单次通信仅 KB 级开销。
+3. **V2 演进预留（低优先级）**：在 `CodingAgentAdapter` 与任务调度上下文中提前预留 `user_context`（工号、内网验证 Token、Git Token），后续可平滑支持按登录用户独立凭证触发，或按需分配至多台执行节点。
 
 ---
 
