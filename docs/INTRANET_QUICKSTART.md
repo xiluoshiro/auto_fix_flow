@@ -1,4 +1,4 @@
-# AutoFixFlow 内网部署与快速上手指南
+# AutoFixFlow 内网部署、构建与二次开发指南
 
 > **适用环境**：定制 CentOS 7（`glibc 2.28`）、**Docker 18.x**、**docker-compose v1**、纯 CPU 云主机（如 16 核 `Xeon Gold 6151`）、完全离线内网（无外网源与外网 CDN）。
 
@@ -201,3 +201,149 @@ docker-compose -f docker-compose.prod.yml up -d backend
 4. **约束提醒**：
    * 仅改业务代码/样式/交互时上述流程 100% 离线可用；若需**新增第三方 npm 包**，需连接内网 npm 私服或由外网重新导出 `autofixflow-frontend-builder.tar`。
    * 新增前端展示字段或操作时，请保持与 [pipeline.ts](file:///d:/Code/PythonCode/10%20AutoFixFlow/frontend/src/types/pipeline.ts)、[schemas.py](file:///d:/Code/PythonCode/10%20AutoFixFlow/backend/app/schemas.py) 及 [openapi.yaml](file:///d:/Code/PythonCode/10%20AutoFixFlow/contracts/openapi.yaml) 一致，且不要引入外网 CDN 链接。
+
+---
+
+## 八、 内网离线构建与二次开发指南
+
+本章面向需要在内网环境修改适配逻辑、扩展流程阶段或调整控制台 UI 的研发人员。
+
+### 8.1 源码目录与二次开发职责边界
+
+| 目录 / 文件 | 核心职责 | 内网二次开发建议 | 已内置核心依赖 |
+| --- | --- | --- | --- |
+| `backend/app/adapters/prod/` | 对接内网 Git、Jenkins、FastGPT、IM Bot、OpenCode CLI | **主要开发区域**：填装内网 REST API 与 CLI 调用 | `httpx`、`pyyaml`、Python 3.12 标准库 |
+| `worker/app/` | 机器 2/3/N 本地拉起 T 版本容器、C++ 编译、`gdb-cli`、`make ***check` | **主要开发区域**：填装 `executors.py` 内网镜像与命令 | `celery[redis]`、`redis`、`httpx`、`git`、`docker` CLI |
+| `scripts/intranet_glue/` | 在既有 C/C++ 容器内运行的胶水脚本 | **按需调整**：严格保持 **Python 3.7.9 标准库或 Bash（零第三方依赖）** | 零第三方依赖 |
+| `frontend/src/` | React + TypeScript 流水线控制台 UI | **按需扩展**：修改后通过 `rebuild_frontend_offline.sh` 离线构建 | React 19、Vite 6、Tailwind 3、`@git-diff-view/react`、`lucide-react` |
+| `backend/app/core/` | 7+2 阶段状态机、硬门禁 `gate_validator`、SSE 总线、数据库 ORM | **谨慎修改**：V1 主流程已固化；仅在新增阶段/字段或 V2 `owner` 权限时扩展 | FastAPI、SQLAlchemy 2.0、Pydantic v2、`psycopg2-binary` |
+| `backend/app/api/` | REST 路由、SSE 流、RBAC 与 SSO 请求头映射 | **按需调整**：如对接不同 SSO 头名称或扩展权限逻辑 | FastAPI |
+| `contracts/openapi.yaml` | 前后端共享接口契约 | 新增/修改 API 字段时同步更新 | — |
+
+---
+
+### 8.2 后端与 Worker 的内网零联网构建与热调试
+
+> **注意**：`backend/Dockerfile` 与 `worker/Dockerfile` 中包含 `pip install` / `apt-get`（用于外网打包），**内网断网环境不要直接对原 Dockerfile 执行 `docker build`**。请以导入的 `autofixflow-backend:latest` / `autofixflow-worker:latest` 作为基镜像做**零联网增量覆盖**。
+
+#### 1. 零联网增量重打镜像（推荐用于内网发版）
+
+```bash
+# 1) 备份当前运行镜像，便于随时回滚
+docker tag autofixflow-backend:latest autofixflow-backend:bak-$(date +%Y%m%d)
+
+# 2) 编写 2 行离线 Dockerfile（零联网，BuildKit 关闭兼容 Docker 18）
+cat > backend/Dockerfile.offline <<'EOF'
+FROM autofixflow-backend:latest
+COPY app /app/app
+EOF
+
+DOCKER_BUILDKIT=0 docker build -f backend/Dockerfile.offline -t autofixflow-backend:latest ./backend
+rm -f backend/Dockerfile.offline
+
+# 3) 重启控制面后端
+docker-compose -f docker-compose.prod.yml up -d backend
+```
+
+更新 `worker/` 同样方式，重打后可将新镜像同步给机器 2/3/N：
+
+```bash
+docker tag autofixflow-worker:latest autofixflow-worker:bak-$(date +%Y%m%d)
+
+cat > worker/Dockerfile.offline <<'EOF'
+FROM autofixflow-worker:latest
+COPY app /worker/app
+EOF
+
+DOCKER_BUILDKIT=0 docker build -f worker/Dockerfile.offline -t autofixflow-worker:latest ./worker
+rm -f worker/Dockerfile.offline
+
+# 导出增量镜像并分发给机器 2/3/N 执行 docker load 后重启
+docker save -o autofixflow-worker-update.tar autofixflow-worker:latest
+```
+
+#### 2. 开发期代码热挂载调试（免重打镜像）
+
+在内网联调 `backend/app/adapters/prod/` 或 `worker/app/` 时，可直接通过 Compose volume 挂载源码目录，改完代码只需重启容器（秒级生效）：
+
+* **控制面 `backend`**：在 `docker-compose.prod.yml` 的 `backend.volumes` 中临时添加：
+  ```yaml
+  - ./backend/app:/app/app:ro
+  ```
+  改完执行 `docker-compose -f docker-compose.prod.yml restart backend`。
+* **执行节点 `runner-worker`**：在 `docker-compose.runner.yml` 的 `runner-worker.volumes` 中临时添加：
+  ```yaml
+  - ./worker/app:/worker/app:ro
+  ```
+  改完执行 `docker-compose -f docker-compose.runner.yml restart runner-worker`。
+
+#### 3. 确需新增 Python 第三方依赖包时
+
+* **优先复用已内置库**：发起 HTTP 调用直接用已安装的 `httpx`（标准 REST JSON），解析 YAML 用 `pyyaml`，**不要引入不必要的重型 SDK**。
+* **若必须新增包**：
+  * 有内网 PyPI 私服：在离线 Dockerfile 中执行 `pip install --no-cache-dir -i <内网PyPI地址> --trusted-host <域名> <pkg>`；
+  * 无内网私服：在外网同架构 Linux 环境用 `pip download` 下载适配 `manylinux2014_x86_64` + Python 3.12 的 `.whl` 离线包拷入内网，再用 `pip install --no-index --find-links=/tmp/wheels <pkg>` 打入镜像。
+
+---
+
+### 8.3 高频二次开发扩展点实操
+
+#### 扩展点 A：填装 `backend/app/adapters/prod/` 对接内网平台
+
+所有接口协议定义在 [interfaces.py](file:///d:/Code/PythonCode/10%20AutoFixFlow/backend/app/adapters/interfaces.py)，日志统一返回 `LogSpec(level, text)`（`level` 可选 `INFO` / `WARN` / `ERROR` / `GDB` / `MAKE` / `CI` / `HUMAN`）：
+
+| 文件 | 类名 | 核心方法与内网实现要点 |
+| --- | --- | --- |
+| [git_ci.py](file:///d:/Code/PythonCode/10%20AutoFixFlow/backend/app/adapters/prod/git_ci.py) | `ProdGitAdapter` | `push_branch` / `create_draft_mr`：用服务账号 PAT 推 `ai-check/`、`ai-fix/` 分支并调 GitHub 风格 REST API 创建 **Draft PR**（`draft: true`，严禁自动合入） |
+| [git_ci.py](file:///d:/Code/PythonCode/10%20AutoFixFlow/backend/app/adapters/prod/git_ci.py) | `ProdJenkinsAdapter` | `trigger_full_ci` / `poll_ci_status` / `fetch_diff_cases`：触发通用 Jenkins 传 `repo_url` + `branch`，每 10~20 分钟低频轮询，结束后对比基线与 MR 用例差异 |
+| [fastgpt.py](file:///d:/Code/PythonCode/10%20AutoFixFlow/backend/app/adapters/prod/fastgpt.py) | `ProdFastGPTAdapter` | `analyze_intake`（查 `KB-1`）、`triage_ci_diffs`（对照 `KB-2` 区分 `FLAKY` 与 `CODE_REGRESSION`）、`ingest_post_merge_kb`（合入回流 `KB-1`） |
+| [fastgpt.py](file:///d:/Code/PythonCode/10%20AutoFixFlow/backend/app/adapters/prod/fastgpt.py) | `ProdNotifierAdapter` | `notify_waiting_human` / `notify_stage_auto_passed` / `notify_run_finished`：向内网 IM 群推送审批卡片与结果通知 |
+| [coding_agent.py](file:///d:/Code/PythonCode/10%20AutoFixFlow/backend/app/adapters/prod/coding_agent.py) | `ProdCodingAgentAdapter` | 若直接用无头 OpenCode，可设 `CODING_AGENT_MODE=opencode` 复用 [opencode.py](file:///d:/Code/PythonCode/10%20AutoFixFlow/backend/app/adapters/opencode.py)；若是定制混合 CLI，需确保关闭交互式询问并在子进程环境变量中剥离控制面密钥 |
+| [sandbox.py](file:///d:/Code/PythonCode/10%20AutoFixFlow/backend/app/adapters/prod/sandbox.py) | `ProdSandboxAdapter` | 推荐保持 `SANDBOX_DISPATCH_MODE=celery` 由 [celery_sandbox.py](file:///d:/Code/PythonCode/10%20AutoFixFlow/backend/app/adapters/celery_sandbox.py) 路由到机器 2/3/N 的 `worker/` 执行 |
+
+#### 扩展点 B：在 `worker/app/executors.py` 对接内网真实容器与脚本
+
+当机器 2/3/N 设置 `WORKER_EXECUTION_MODE=docker` 时，[executors.py](file:///d:/Code/PythonCode/10%20AutoFixFlow/worker/app/executors.py) 的三个执行函数需严格遵循以下容器资源与数据边界：
+
+1. **资源隔离**：所有 `docker run` 必须保留 `--cpus ${CONTAINER_CPUS}`、`--memory ${CONTAINER_MEMORY}` 与 `-e MAKE_JOBS=${MAKE_JOBS_CAP}`。
+2. **阶段 2（`execute_t_version_repro`）**：拉起对应 `t_version` 的 3 分钟快速部署容器并执行复现脚本；在节点本地挂载执行 [gdb_snapshot.sh](file:///d:/Code/PythonCode/10%20AutoFixFlow/scripts/intranet_glue/gdb_snapshot.sh) 截取 `<= 32KB` 堆栈/变量文本，解析填充 `gdbSnapshot` 返回。
+3. **阶段 3（`execute_build_and_verify`）**：挂载宿主机 `${CCACHE_DIR}` 与持久化工作区 `${WORKSPACES_DIR}/<run_id>`，容器内调用 [cmake_build.py](file:///d:/Code/PythonCode/10%20AutoFixFlow/scripts/intranet_glue/cmake_build.py) 自动判定走冷构建、纯增量 `make` 还是重跑 `cmake`，随后执行原复现验证脚本确认 `exit_code=0`。
+4. **阶段 4（`execute_targeted_check`）**：结合 `deployment_topology`、`build_mode` 与缺陷描述筛选强相关测试子目录，在已有 `build` 目录内直接执行 `make ***check`，返回 `command` 与 `cases` 结果列表。
+
+#### 扩展点 C：前后端协同新增字段、扩展阶段或人工动作
+
+按以下 4 步顺序开发可避免接口对齐出错：
+
+1. **契约与 Schema**：更新 [openapi.yaml](file:///d:/Code/PythonCode/10%20AutoFixFlow/contracts/openapi.yaml) 与 [schemas.py](file:///d:/Code/PythonCode/10%20AutoFixFlow/backend/app/schemas.py)。注意后端所有模型继承 `CamelModel`，Python 侧写 `snake_case`（如 `owner_id`）会自动序列化为前端约定的 `camelCase`（`ownerId`）。
+2. **持久化与状态机**：
+   * 若扩展 [models.py](file:///d:/Code/PythonCode/10%20AutoFixFlow/backend/app/core/models.py) 表列：PostgreSQL 已有库不会由 `create_all` 自动 `ALTER TABLE`，需手动执行迁移 SQL 或清理重建开发库；若只是阶段产物扩展，优先放进已有的 `JSON` 列（如 `judge_json`、`stages_state_json`）即可零停机兼容。
+   * 扩展阶段 8（`ai_code_review`）与阶段 9（`ticket_auto_fill`）已在 `ALL_STAGE_ORDER` 与 [orchestrator.py](file:///d:/Code/PythonCode/10%20AutoFixFlow/backend/app/core/orchestrator.py) 预留分支，直接填充对应适配器调用即可。
+3. **前端同步**：在 [pipeline.ts](file:///d:/Code/PythonCode/10%20AutoFixFlow/frontend/src/types/pipeline.ts) 增加类型定义并更新对应组件（如 `StageContextPanel.tsx` / `CheckpointBar.tsx`），随后执行 `bash rebuild_frontend_offline.sh --pack-image`。
+4. **集群升级类流程变体**：若后续需支持双版本滚动升级复现，建议在 `CreateRunPayload` 中增加 `workflowType` 字段并在 `orchestrator.py` 根据类型选择不同的阶段序列，避免破坏单版本主流程。
+
+#### 扩展点 D：V2 演进预留入口（用户隔离与外部表单）
+
+* **多用户登录与 `owner` 权限隔离**：
+  * [deps.py](file:///d:/Code/PythonCode/10%20AutoFixFlow/backend/app/api/deps.py) 已支持读取网关透传的 `X-Remote-User` / `X-Remote-User-Name` / `X-Remote-User-Role`；
+  * `PipelineRunORM` 已落库 `creator_id` 字段，[interfaces.py](file:///d:/Code/PythonCode/10%20AutoFixFlow/backend/app/adapters/interfaces.py) 与 `CodingAgentAdapter` 已预留 `UserContext(employee_no, user_name, git_token, intranet_token)`；后续只需在权限校验中对比 `user.id == run.creator_id` 并由凭证提供者注入对应用户的 Git Token 即可。
+* **外部问题单表单 Webhook**：
+  * 后端已就绪 `POST /api/v1/webhooks/form`（[routes.py](file:///d:/Code/PythonCode/10%20AutoFixFlow/backend/app/api/routes.py)），在 `.env` 配置 `WEBHOOK_TOKEN` 后，外部表单系统按 `WebhookFormPayload` 结构推送即可自动建单启动流水线。
+
+---
+
+### 8.4 内网二次开发上线前检查与备份回滚
+
+1. **上线前备份数据库**：
+   ```bash
+   docker exec $(docker-compose -f docker-compose.prod.yml ps -q postgres) \
+     pg_dump -U autofix autofixflow > backup_$(date +%Y%m%d_%H%M%S).sql
+   ```
+2. **上线前必检 3 项**：
+   * `curl -s http://127.0.0.1:24800/healthz` 返回 `dbConnected: true` 且 `adapterMode: "prod"`；
+   * 浏览器 F12 Network 面板确认无任何发往外网域名的请求，且 `/api/v1/stream` 处于活跃 SSE `EventStream` 状态；
+   * 触发一次 `OVERRIDE_PATCH` 提交包含测试文件路径（如 `tests/foo_test.cpp`）的补丁，确认控制面仍返回 `HTTP 422` 拦截（硬门禁未被绕过）。
+3. **一键回滚**：
+   ```bash
+   docker tag autofixflow-backend:bak-<日期> autofixflow-backend:latest
+   docker-compose -f docker-compose.prod.yml up -d backend
+   ```
