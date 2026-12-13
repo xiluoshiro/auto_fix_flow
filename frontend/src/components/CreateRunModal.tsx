@@ -16,7 +16,7 @@ interface CreateRunModalProps {
   globalPolicy: GlobalPipelinePolicy;
   enableMockTrigger: boolean;
   onClose: () => void;
-  onSubmit: (payload: CreateRunPayload) => void;
+  onSubmit: (payload: CreateRunPayload) => void | Promise<void>;
 }
 
 const SCENARIO_LABEL: Record<DemoScenario, string> = {
@@ -50,6 +50,7 @@ export function CreateRunModal({
   const [stageGates, setStageGates] = useState<Record<StageKey, GateMode>>({
     ...globalPolicy.stageGates,
   });
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -66,21 +67,29 @@ export function CreateRunModal({
     }));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    onSubmit({
-      ticketId,
-      title,
-      assignee,
-      baseBranch,
-      tVersion,
-      deploymentTopology,
-      buildMode,
-      description,
-      scenario,
-      showExtensionStages,
-      stageGates,
-    });
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      await onSubmit({
+        ticketId,
+        title,
+        assignee,
+        baseBranch,
+        tVersion,
+        deploymentTopology,
+        buildMode,
+        description,
+        scenario,
+        showExtensionStages,
+        stageGates,
+      });
+    } catch {
+      // handled by store error banner
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -325,10 +334,11 @@ export function CreateRunModal({
             </button>
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 rounded-md bg-zinc-900 px-4 py-1.5 font-medium text-white hover:bg-zinc-800"
+              disabled={submitting}
+              className="inline-flex items-center gap-1.5 rounded-md bg-zinc-900 px-4 py-1.5 font-medium text-white hover:bg-zinc-800 disabled:opacity-50"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>创建并启动</span>
+              <span>{submitting ? '创建中...' : '创建并启动'}</span>
             </button>
           </div>
         </form>

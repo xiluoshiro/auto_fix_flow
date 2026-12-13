@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getAppConfig } from './api/config';
-import { mockEngine } from './api/mockEngine';
+import { getPipelineStore } from './api/apiClient';
 import { CreateRunModal } from './components/CreateRunModal';
 import { NodesPage } from './pages/NodesPage';
 import { PoliciesPage } from './pages/PoliciesPage';
@@ -35,7 +35,8 @@ function buildRoutePath(nav: NavTab, runId: string | null): string {
 
 export function App() {
   const config = getAppConfig();
-  const [snapshot, setSnapshot] = useState(() => mockEngine.getSnapshot());
+  const store = getPipelineStore();
+  const [snapshot, setSnapshot] = useState(() => store.getSnapshot());
   const [route, setRoute] = useState<RouteState>(() => parseRouteFromLocation());
   const [showCreateModal, setShowCreateModal] = useState(false);
 
@@ -59,10 +60,14 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    return mockEngine.subscribe(() => {
-      setSnapshot(mockEngine.getSnapshot());
+    return store.subscribe(() => {
+      setSnapshot(store.getSnapshot());
     });
-  }, []);
+  }, [store]);
+
+  useEffect(() => {
+    store.setActiveRunId(selectedRunId);
+  }, [store, selectedRunId]);
 
   const selectedRun = selectedRunId
     ? snapshot.runs.find((r) => r.id === selectedRunId) ?? null
@@ -143,9 +148,13 @@ export function App() {
           </div>
 
           <div className="flex items-center gap-2 text-xs">
-            {config.dataSource === 'mock' && (
+            {config.dataSource === 'mock' ? (
               <span className="inline-flex h-7 items-center rounded-md border border-zinc-200 bg-zinc-50 px-2.5 font-mono text-xs font-medium text-zinc-600">
                 Mock
+              </span>
+            ) : (
+              <span className="inline-flex h-7 items-center rounded-md border border-emerald-200 bg-emerald-50 px-2.5 font-mono text-xs font-medium text-emerald-700">
+                API
               </span>
             )}
 
@@ -153,7 +162,7 @@ export function App() {
               <select
                 aria-label="Switch demo role"
                 value={snapshot.currentUser.role}
-                onChange={(e) => mockEngine.setUserRole(e.target.value as UserRole)}
+                onChange={(e) => void store.setUserRole(e.target.value as UserRole)}
                 className="h-7 cursor-pointer rounded-md border border-zinc-200 bg-white px-2.5 font-mono text-xs font-medium text-zinc-700 transition hover:border-zinc-300 focus:border-zinc-900 focus:outline-none"
               >
                 <option value="viewer">viewer</option>
@@ -167,20 +176,32 @@ export function App() {
 
       {/* Main Content */}
       <main className="mx-auto max-w-[1920px] px-4 py-5 lg:px-6">
+        {snapshot.lastError && (
+          <div className="mb-4 flex items-center justify-between gap-3 rounded-md border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs text-rose-800">
+            <span>{snapshot.lastError}</span>
+            <button
+              type="button"
+              onClick={() => store.clearError()}
+              className="rounded px-2 py-0.5 font-medium text-rose-700 hover:bg-rose-100"
+            >
+              关闭
+            </button>
+          </div>
+        )}
         {selectedRun ? (
           <RunDetailPage
             run={selectedRun}
             userRole={snapshot.currentUser.role}
             onBack={() => navigate('runs', null)}
-            onToggleGate={(runId, stageKey) => mockEngine.toggleRunStageGate(runId, stageKey)}
+            onToggleGate={(runId, stageKey) => void store.toggleRunStageGate(runId, stageKey)}
             onToggleExtensions={(runId, enabled) =>
-              mockEngine.toggleExtensionStages(runId, enabled)
+              void store.toggleExtensionStages(runId, enabled)
             }
             onAction={(runId, stageKey, action, payload) =>
-              mockEngine.performHumanAction(runId, stageKey, action, payload)
+              void store.performHumanAction(runId, stageKey, action, payload)
             }
-            onFastForwardJenkins={(runId) => mockEngine.fastForwardJenkins(runId)}
-            onSimulateMrMerged={(runId) => mockEngine.simulateMrMerged(runId)}
+            onFastForwardJenkins={(runId) => void store.fastForwardJenkins(runId)}
+            onSimulateMrMerged={(runId) => void store.simulateMrMerged(runId)}
           />
         ) : activeNav === 'runs' ? (
           <RunsListPage
@@ -193,13 +214,13 @@ export function App() {
           <PoliciesPage
             globalPolicy={snapshot.globalPolicy}
             userRole={snapshot.currentUser.role}
-            onSaveGlobalPolicy={(policy) => mockEngine.updateGlobalPolicy(policy)}
+            onSaveGlobalPolicy={(policy) => void store.updateGlobalPolicy(policy)}
           />
         ) : (
           <NodesPage
             nodes={snapshot.nodes}
             userRole={snapshot.currentUser.role}
-            onUpdateNode={(nodeId, patch) => mockEngine.updateRunnerNode(nodeId, patch)}
+            onUpdateNode={(nodeId, patch) => void store.updateRunnerNode(nodeId, patch)}
           />
         )}
       </main>
@@ -209,8 +230,8 @@ export function App() {
           globalPolicy={snapshot.globalPolicy}
           enableMockTrigger={config.enableMockTrigger}
           onClose={() => setShowCreateModal(false)}
-          onSubmit={(payload) => {
-            const created = mockEngine.createRun(payload);
+          onSubmit={async (payload) => {
+            const created = await store.createRun(payload);
             setShowCreateModal(false);
             navigate('runs', created.id);
           }}

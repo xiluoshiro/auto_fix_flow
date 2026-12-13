@@ -1,0 +1,821 @@
+openapi: 3.1.0
+info:
+  title: AutoFixFlow Control Plane API
+  version: 0.2.0
+  description: >
+    Deterministic orchestration control plane for AutoFixFlow C/C++ automated
+    reproduction, repair, targeted check, Jenkins CI regression triage, and
+    GitHub-style Draft MR submission.
+servers:
+  - url: /
+    description: Relative API base behind Nginx or Vite proxy
+
+paths:
+  /healthz:
+    get:
+      summary: Health check
+      operationId: healthCheck
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, adapterMode]
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  adapterMode:
+                    type: string
+                    enum: [mock, prod]
+                  dbConnected:
+                    type: boolean
+
+  /api/v1/auth/me:
+    get:
+      summary: Get current authenticated user and role
+      operationId: getCurrentUser
+      parameters:
+        - in: header
+          name: X-Demo-Role
+          schema:
+            $ref: "#/components/schemas/UserRole"
+      responses:
+        "200":
+          description: Current user identity
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthUser"
+
+  /api/v1/runs:
+    get:
+      summary: List pipeline runs
+      operationId: listRuns
+      parameters:
+        - in: query
+          name: status
+          schema:
+            $ref: "#/components/schemas/RunStatus"
+        - in: query
+          name: q
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of pipeline runs ordered by updatedAt desc
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PipelineRun"
+    post:
+      summary: Create a new pipeline run
+      operationId: createRun
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRunPayload"
+      responses:
+        "201":
+          description: Created pipeline run
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PipelineRun"
+        "403":
+          description: Insufficient role permissions
+
+  /api/v1/runs/{runId}:
+    get:
+      summary: Get a single pipeline run
+      operationId: getRun
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+      responses:
+        "200":
+          description: Pipeline run detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PipelineRun"
+        "404":
+          description: Run not found
+
+  /api/v1/runs/{runId}/gates/{stageKey}:
+    patch:
+      summary: Toggle or set checkpoint gate mode for a stage in a run
+      operationId: toggleRunStageGate
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+        - $ref: "#/components/parameters/StageKey"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ToggleGateRequest"
+      responses:
+        "200":
+          description: Updated pipeline run
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PipelineRun"
+        "403":
+          description: Insufficient role permissions
+        "409":
+          description: Stage already finalized and cannot be toggled
+
+  /api/v1/runs/{runId}/extensions:
+    patch:
+      summary: Toggle visibility/execution of extension stages (8-9)
+      operationId: toggleRunExtensions
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ToggleExtensionsRequest"
+      responses:
+        "200":
+          description: Updated pipeline run
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PipelineRun"
+
+  /api/v1/runs/{runId}/stages/{stageKey}/actions:
+    post:
+      summary: Perform human checkpoint / intervention action on a stage
+      operationId: performHumanAction
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+        - $ref: "#/components/parameters/StageKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HumanActionRequest"
+      responses:
+        "200":
+          description: Updated pipeline run
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PipelineRun"
+        "403":
+          description: Insufficient role permissions
+        "422":
+          description: Hard guardrail rejection (e.g. OVERRIDE_PATCH touched test files)
+
+  /api/v1/runs/{runId}/mock/fast-forward-jenkins:
+    post:
+      summary: Fast-forward mock Jenkins 6h CI polling result
+      operationId: fastForwardJenkins
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FastForwardJenkinsRequest"
+      responses:
+        "200":
+          description: Updated pipeline run
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PipelineRun"
+
+  /api/v1/runs/{runId}/mock/simulate-mr-merged:
+    post:
+      summary: Simulate MR merge event to trigger post_merge_sync KB-1 ingestion
+      operationId: simulateMrMerged
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+      responses:
+        "200":
+          description: Updated pipeline run
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PipelineRun"
+
+  /api/v1/runs/{runId}/stream:
+    get:
+      summary: SSE stream for a single pipeline run
+      operationId: streamRunEvents
+      parameters:
+        - $ref: "#/components/parameters/RunId"
+      responses:
+        "200":
+          description: Server-Sent Events stream (`snapshot`, `run_updated`)
+          content:
+            text/event-stream:
+              schema:
+                type: string
+
+  /api/v1/stream:
+    get:
+      summary: Global SSE stream for run list, policies, and runner nodes updates
+      operationId: streamGlobalEvents
+      responses:
+        "200":
+          description: Server-Sent Events stream (`run_updated`, `policy_updated`, `nodes_updated`)
+          content:
+            text/event-stream:
+              schema:
+                type: string
+
+  /api/v1/policies/global:
+    get:
+      summary: Get global default checkpoint & notification policy
+      operationId: getGlobalPolicy
+      responses:
+        "200":
+          description: Global pipeline policy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GlobalPipelinePolicy"
+    put:
+      summary: Update global default checkpoint & notification policy (admin only)
+      operationId: updateGlobalPolicy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GlobalPipelinePolicy"
+      responses:
+        "200":
+          description: Updated global pipeline policy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GlobalPipelinePolicy"
+        "403":
+          description: Admin role required
+
+  /api/v1/nodes:
+    get:
+      summary: List registered runner nodes
+      operationId: listNodes
+      responses:
+        "200":
+          description: Runner nodes list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RunnerNode"
+
+  /api/v1/nodes/{nodeId}:
+    patch:
+      summary: Update runner node concurrency, makeJobsCap, queues, or status (admin only)
+      operationId: updateNode
+      parameters:
+        - in: path
+          name: nodeId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateNodeRequest"
+      responses:
+        "200":
+          description: Updated runner node
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunnerNode"
+        "403":
+          description: Admin role required
+
+  /api/v1/nodes/heartbeat:
+    post:
+      summary: Worker node self-registration & heartbeat (reserved for Phase 3 workers)
+      operationId: nodeHeartbeat
+      parameters:
+        - in: header
+          name: X-Runner-Token
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NodeHeartbeatRequest"
+      responses:
+        "200":
+          description: Registered or updated runner node
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunnerNode"
+        "401":
+          description: Invalid runner token
+
+  /api/v1/webhooks/form:
+    post:
+      summary: Reserved external issue form Outbound Webhook intake
+      operationId: intakeWebhookForm
+      parameters:
+        - in: header
+          name: X-Webhook-Token
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookFormPayload"
+      responses:
+        "201":
+          description: Pipeline run created from webhook
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PipelineRun"
+        "401":
+          description: Invalid webhook token
+
+components:
+  parameters:
+    RunId:
+      in: path
+      name: runId
+      required: true
+      schema:
+        type: string
+    StageKey:
+      in: path
+      name: stageKey
+      required: true
+      schema:
+        $ref: "#/components/schemas/StageKey"
+
+  schemas:
+    StageKey:
+      type: string
+      enum:
+        - intake
+        - reproduce_t_version
+        - build_and_fix
+        - targeted_check
+        - jenkins_full_ci
+        - create_mr
+        - post_merge_sync
+        - ai_code_review
+        - ticket_auto_fill
+
+    StageStatus:
+      type: string
+      enum: [PENDING, RUNNING, WAITING_HUMAN, PASSED, REJECTED, FAILED, ABORTED, SKIPPED]
+
+    RunStatus:
+      type: string
+      enum: [RUNNING, WAITING_HUMAN, REJECTED, COMPLETED, FAILED, ABORTED]
+
+    GateMode:
+      type: string
+      enum: [AUTO, MANUAL]
+
+    UserRole:
+      type: string
+      enum: [viewer, reviewer, admin]
+
+    HumanActionType:
+      type: string
+      enum:
+        - APPROVE
+        - INTERVENE_STEER
+        - REJECT_WITH_FEEDBACK
+        - OVERRIDE_PATCH
+        - ROLLBACK_TO_FIX
+        - ABORT
+        - TOGGLE_GATE
+
+    DemoScenario:
+      type: string
+      enum: [A_SMOOTH, B_AI_DRIFT_STEER, C_JENKINS_REGRESSION]
+
+    AuthUser:
+      type: object
+      required: [id, employeeNo, name, role]
+      properties:
+        id: { type: string }
+        employeeNo: { type: string }
+        name: { type: string }
+        role: { $ref: "#/components/schemas/UserRole" }
+
+    LogLine:
+      type: object
+      required: [id, ts, level, text]
+      properties:
+        id: { type: string }
+        ts: { type: string }
+        level:
+          type: string
+          enum: [INFO, WARN, ERROR, GDB, MAKE, CI, HUMAN]
+        text: { type: string }
+
+    GdbSnapshot:
+      type: object
+      required: [signal, processName, pid, threadSummary, backtrace, locals]
+      properties:
+        signal: { type: string }
+        processName: { type: string }
+        pid: { type: integer }
+        threadSummary: { type: string }
+        backtrace:
+          type: array
+          items: { type: string }
+        locals:
+          type: object
+          additionalProperties: { type: string }
+
+    TargetedCheckCase:
+      type: object
+      required: [name, suitePath, matchedBy, status, durationSec]
+      properties:
+        name: { type: string }
+        suitePath: { type: string }
+        matchedBy: { type: string }
+        status:
+          type: string
+          enum: [PASS, FAIL]
+        durationSec: { type: number }
+
+    JenkinsDiffCase:
+      type: object
+      required: [caseName, suite, baselineResult, mrResult, verdict, diffSnippet, aiReason]
+      properties:
+        caseName: { type: string }
+        suite: { type: string }
+        baselineResult: { type: string, enum: [PASS, FAIL] }
+        mrResult: { type: string, enum: [PASS, FAIL] }
+        verdict: { type: string, enum: [FLAKY, CODE_REGRESSION] }
+        kbMatch: { type: string }
+        diffSnippet: { type: string }
+        aiReason: { type: string }
+
+    JenkinsStatusInfo:
+      type: object
+      required:
+        - jobName
+        - buildNumber
+        - buildUrl
+        - baselineBranch
+        - mrForkBranch
+        - elapsedMinutes
+        - estimatedTotalMinutes
+        - pollIntervalMinutes
+        - nextPollInMinutes
+        - buildSlotReleased
+        - externalState
+        - diffCases
+      properties:
+        jobName: { type: string }
+        buildNumber: { type: integer }
+        buildUrl: { type: string }
+        baselineBranch: { type: string }
+        mrForkBranch: { type: string }
+        elapsedMinutes: { type: integer }
+        estimatedTotalMinutes: { type: integer }
+        pollIntervalMinutes: { type: integer }
+        nextPollInMinutes: { type: integer }
+        buildSlotReleased: { type: boolean }
+        externalState:
+          type: string
+          enum: [QUEUED, RUNNING, COMPLETED_DIFFS, COMPLETED_CLEAN]
+        diffCases:
+          type: array
+          items: { $ref: "#/components/schemas/JenkinsDiffCase" }
+
+    KbReference:
+      type: object
+      required: [kb, refId, title, snippet]
+      properties:
+        kb: { type: string, enum: [KB-1, KB-2] }
+        refId: { type: string }
+        title: { type: string }
+        snippet: { type: string }
+
+    JudgeResult:
+      type: object
+      required: [title, verdict, confidenceNote, summary, kbReferences, recommendations]
+      properties:
+        title: { type: string }
+        verdict: { type: string }
+        confidenceNote: { type: string }
+        summary: { type: string }
+        kbReferences:
+          type: array
+          items: { $ref: "#/components/schemas/KbReference" }
+        recommendations:
+          type: array
+          items: { type: string }
+
+    WorkspaceHoldInfo:
+      type: object
+      required: [held, nodeHost, containerId, workspacePath, buildDir]
+      properties:
+        held: { type: boolean }
+        nodeHost: { type: string }
+        containerId: { type: string }
+        workspacePath: { type: string }
+        buildDir: { type: string }
+
+    MrInfo:
+      type: object
+      required: [mrNumber, title, upstreamTarget, forkSource, url, bodyMarkdown, merged]
+      properties:
+        mrNumber: { type: string }
+        title: { type: string }
+        upstreamTarget: { type: string }
+        forkSource: { type: string }
+        url: { type: string }
+        bodyMarkdown: { type: string }
+        merged: { type: boolean }
+
+    StageAttempt:
+      type: object
+      required: [attempt, status, startedAt, logs]
+      properties:
+        attempt: { type: integer }
+        status: { $ref: "#/components/schemas/StageStatus" }
+        startedAt: { type: string }
+        finishedAt: { type: string }
+        durationLabel: { type: string }
+        runnerNode: { type: string }
+        logs:
+          type: array
+          items: { $ref: "#/components/schemas/LogLine" }
+        patchContent: { type: string }
+        isColdBuild: { type: boolean }
+        humanFeedback: { type: string }
+        workspaceHold: { $ref: "#/components/schemas/WorkspaceHoldInfo" }
+        gdbSnapshot: { $ref: "#/components/schemas/GdbSnapshot" }
+        targetedCheckCommand: { type: string }
+        targetedCases:
+          type: array
+          items: { $ref: "#/components/schemas/TargetedCheckCase" }
+        jenkinsInfo: { $ref: "#/components/schemas/JenkinsStatusInfo" }
+        judge: { $ref: "#/components/schemas/JudgeResult" }
+        mrInfo: { $ref: "#/components/schemas/MrInfo" }
+
+    StageExecution:
+      type: object
+      required: [stageKey, status, gateMode, currentAttempt, attempts]
+      properties:
+        stageKey: { $ref: "#/components/schemas/StageKey" }
+        status: { $ref: "#/components/schemas/StageStatus" }
+        gateMode: { $ref: "#/components/schemas/GateMode" }
+        currentAttempt: { type: integer }
+        attempts:
+          type: array
+          items: { $ref: "#/components/schemas/StageAttempt" }
+
+    HumanActionRecord:
+      type: object
+      required:
+        - id
+        - stageKey
+        - attempt
+        - operatorId
+        - operatorName
+        - operatorRole
+        - actionType
+        - comment
+        - createdAt
+      properties:
+        id: { type: string }
+        stageKey: { $ref: "#/components/schemas/StageKey" }
+        attempt: { type: integer }
+        operatorId: { type: string }
+        operatorName: { type: string }
+        operatorRole: { $ref: "#/components/schemas/UserRole" }
+        actionType: { $ref: "#/components/schemas/HumanActionType" }
+        comment: { type: string }
+        createdAt: { type: string }
+
+    PipelineRun:
+      type: object
+      required:
+        - id
+        - ticketId
+        - title
+        - repoKey
+        - repoUrl
+        - forkRepoUrl
+        - baseBranch
+        - forkBranch
+        - tVersion
+        - deploymentTopology
+        - buildMode
+        - description
+        - creatorId
+        - creatorName
+        - scenario
+        - status
+        - currentStage
+        - showExtensionStages
+        - policySnapshot
+        - stages
+        - humanActions
+        - createdAt
+        - updatedAt
+      properties:
+        id: { type: string }
+        ticketId: { type: string }
+        title: { type: string }
+        repoKey: { type: string }
+        repoUrl: { type: string }
+        forkRepoUrl: { type: string }
+        baseBranch: { type: string }
+        forkBranch: { type: string }
+        tVersion: { type: string }
+        deploymentTopology: { type: string }
+        buildMode: { type: string }
+        description: { type: string }
+        creatorId: { type: string }
+        creatorName: { type: string }
+        scenario: { $ref: "#/components/schemas/DemoScenario" }
+        status: { $ref: "#/components/schemas/RunStatus" }
+        currentStage: { $ref: "#/components/schemas/StageKey" }
+        showExtensionStages: { type: boolean }
+        policySnapshot:
+          type: object
+          additionalProperties: { $ref: "#/components/schemas/GateMode" }
+        stages:
+          type: object
+          additionalProperties: { $ref: "#/components/schemas/StageExecution" }
+        humanActions:
+          type: array
+          items: { $ref: "#/components/schemas/HumanActionRecord" }
+        mrUrl: { type: string }
+        createdAt: { type: string }
+        updatedAt: { type: string }
+
+    GlobalPipelinePolicy:
+      type: object
+      required: [enableImBotNotify, imBotChannel, stageGates, updatedBy, updatedAt]
+      properties:
+        enableImBotNotify: { type: boolean }
+        imBotChannel: { type: string }
+        stageGates:
+          type: object
+          additionalProperties: { $ref: "#/components/schemas/GateMode" }
+        updatedBy: { type: string }
+        updatedAt: { type: string }
+
+    RunnerNode:
+      type: object
+      required:
+        - nodeId
+        - hostname
+        - roleLabel
+        - cpuModel
+        - cpuCores
+        - dockerVersion
+        - queues
+        - maxConcurrency
+        - activeTasks
+        - makeJobsCap
+        - ccacheEnabled
+        - ccacheHitRate
+        - status
+        - lastHeartbeat
+      properties:
+        nodeId: { type: string }
+        hostname: { type: string }
+        roleLabel: { type: string }
+        cpuModel: { type: string }
+        cpuCores: { type: integer }
+        dockerVersion: { type: string }
+        queues:
+          type: array
+          items: { type: string }
+        maxConcurrency: { type: integer }
+        activeTasks: { type: integer }
+        makeJobsCap: { type: integer }
+        ccacheEnabled: { type: boolean }
+        ccacheHitRate: { type: string }
+        status: { type: string, enum: [ONLINE, BUSY, DRAINING] }
+        lastHeartbeat: { type: string }
+
+    CreateRunPayload:
+      type: object
+      required:
+        - ticketId
+        - title
+        - assignee
+        - baseBranch
+        - tVersion
+        - deploymentTopology
+        - buildMode
+        - description
+        - scenario
+        - showExtensionStages
+        - stageGates
+      properties:
+        ticketId: { type: string }
+        title: { type: string }
+        assignee: { type: string }
+        baseBranch: { type: string }
+        tVersion: { type: string }
+        deploymentTopology: { type: string }
+        buildMode: { type: string }
+        description: { type: string }
+        scenario: { $ref: "#/components/schemas/DemoScenario" }
+        showExtensionStages: { type: boolean }
+        stageGates:
+          type: object
+          additionalProperties: { $ref: "#/components/schemas/GateMode" }
+
+    HumanActionRequest:
+      type: object
+      required: [actionType]
+      properties:
+        actionType: { $ref: "#/components/schemas/HumanActionType" }
+        comment: { type: string }
+        patchContent: { type: string }
+        holdWorkspace: { type: boolean }
+
+    ToggleGateRequest:
+      type: object
+      properties:
+        gateMode: { $ref: "#/components/schemas/GateMode" }
+
+    ToggleExtensionsRequest:
+      type: object
+      required: [showExtensionStages]
+      properties:
+        showExtensionStages: { type: boolean }
+
+    FastForwardJenkinsRequest:
+      type: object
+      properties:
+        forceClean: { type: boolean, default: false }
+
+    UpdateNodeRequest:
+      type: object
+      properties:
+        maxConcurrency: { type: integer, minimum: 1 }
+        makeJobsCap: { type: integer, minimum: 0 }
+        queues:
+          type: array
+          items: { type: string }
+        status: { type: string, enum: [ONLINE, BUSY, DRAINING] }
+
+    NodeHeartbeatRequest:
+      type: object
+      required: [nodeId, hostname]
+      properties:
+        nodeId: { type: string }
+        hostname: { type: string }
+        roleLabel: { type: string }
+        cpuModel: { type: string }
+        cpuCores: { type: integer }
+        dockerVersion: { type: string }
+        queues:
+          type: array
+          items: { type: string }
+        maxConcurrency: { type: integer }
+        activeTasks: { type: integer }
+        makeJobsCap: { type: integer }
+        ccacheEnabled: { type: boolean }
+        ccacheHitRate: { type: string }
+        status: { type: string, enum: [ONLINE, BUSY, DRAINING] }
+
+    WebhookFormPayload:
+      type: object
+      required: [ticketId, title, description]
+      properties:
+        ticketId: { type: string }
+        title: { type: string }
+        assignee: { type: string }
+        baseBranch: { type: string }
+        tVersion: { type: string }
+        deploymentTopology: { type: string }
+        buildMode: { type: string }
+        description: { type: string }
+        showExtensionStages: { type: boolean, default: false }

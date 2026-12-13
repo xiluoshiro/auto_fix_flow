@@ -84,7 +84,16 @@ class MockPipelineEngine {
       globalPolicy: this.globalPolicy,
       nodes: this.nodes,
       currentUser: this.currentUser,
+      lastError: null,
     };
+  }
+
+  setActiveRunId(_runId: string | null) {
+    // Pure browser mock holds all runs in memory
+  }
+
+  clearError() {
+    // No-op in pure browser mock
   }
 
   setUserRole(role: UserRole) {

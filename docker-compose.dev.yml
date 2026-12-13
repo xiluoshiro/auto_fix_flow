@@ -1,0 +1,51 @@
+version: "3.7"
+
+services:
+  postgres:
+    image: postgres:15-bullseye
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-autofixflow}
+      POSTGRES_USER: ${POSTGRES_USER:-autofix}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-autofix_dev}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - postgres
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-autofix}:${POSTGRES_PASSWORD:-autofix_dev}@postgres:5432/${POSTGRES_DB:-autofixflow}
+      ADAPTER_MODE: ${ADAPTER_MODE:-mock}
+      ARTIFACT_DIR: /data/artifacts
+      MAX_STAGE_RETRIES: ${MAX_STAGE_RETRIES:-3}
+      MOCK_STEP_DELAY_MS: ${MOCK_STEP_DELAY_MS:-600}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+      ENABLE_MOCK_ROLE_SWITCH: ${ENABLE_MOCK_ROLE_SWITCH:-true}
+      ENABLE_MOCK_TRIGGER: ${ENABLE_MOCK_TRIGGER:-true}
+      WEBHOOK_TOKEN: ${WEBHOOK_TOKEN:-}
+      RUNNER_TOKEN: ${RUNNER_TOKEN:-}
+    volumes:
+      - artifact_data:/data/artifacts
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "24180:80"
+    volumes:
+      - ./frontend/config.dev.js:/usr/share/nginx/html/config.js:ro
+
+volumes:
+  pg_data:
+  artifact_data:
