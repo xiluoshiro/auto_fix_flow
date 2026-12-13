@@ -49,7 +49,7 @@ export function PipelineGraph({
   const visibleDefs = STAGE_DEFINITIONS.filter((def) => !def.isExtension || showExtensionStages);
 
   return (
-    <aside className="w-full shrink-0 lg:w-64">
+    <aside className="w-full shrink-0 lg:w-56">
       <div className="rounded-lg border border-zinc-200 bg-white p-2">
         <div className="flex items-center justify-between px-2.5 py-1.5">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">

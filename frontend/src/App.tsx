@@ -74,7 +74,7 @@ export function App() {
     <div className="min-h-screen bg-[#FAFAFA] text-zinc-900">
       {/* Slim Single-Line Top Header */}
       <header className="sticky top-0 z-30 h-12 border-b border-zinc-200 bg-white">
-        <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-4 px-5">
+        <div className="mx-auto flex h-full max-w-[1920px] items-center justify-between gap-4 px-4 lg:px-6">
           <div className="flex h-full items-center gap-6">
             <button
               type="button"
@@ -166,7 +166,7 @@ export function App() {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto max-w-[1440px] px-5 py-5">
+      <main className="mx-auto max-w-[1920px] px-4 py-5 lg:px-6">
         {selectedRun ? (
           <RunDetailPage
             run={selectedRun}

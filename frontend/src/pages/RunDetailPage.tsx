@@ -130,7 +130,7 @@ export function RunDetailPage({
       </div>
 
       {/* 2-Pane Master-Detail Layout */}
-      <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
         <PipelineGraph
           stages={run.stages}
           selectedStage={selectedStage}

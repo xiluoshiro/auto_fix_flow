@@ -449,7 +449,7 @@ export function PatchDiffViewer({
         <div className="flex flex-col gap-3 md:flex-row md:items-start">
           {/* Left GitHub-Style File Tree Sidebar */}
           {showTree && (
-            <aside className="w-full shrink-0 rounded-lg border border-zinc-200 bg-white p-2.5 md:sticky md:top-16 md:w-64">
+            <aside className="w-full shrink-0 rounded-lg border border-zinc-200 bg-white p-2.5 md:sticky md:top-16 md:w-56">
               <div className="relative mb-2">
                 <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
                 <input
@@ -497,22 +497,31 @@ export function PatchDiffViewer({
                   id={`gh-diff-file-${encodeURIComponent(file.path)}`}
                   className="overflow-hidden rounded-lg border border-zinc-200 bg-white"
                 >
-                  {/* File Card Header */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50 px-3 py-2 text-xs">
+                  {/* File Card Header (entire bar clickable to collapse/expand) */}
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() =>
+                      setCollapsedFiles((prev) => ({ ...prev, [file.path]: !prev[file.path] }))
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setCollapsedFiles((prev) => ({ ...prev, [file.path]: !prev[file.path] }));
+                      }
+                    }}
+                    className={`flex cursor-pointer select-none flex-wrap items-center justify-between gap-2 bg-zinc-50 px-3 py-2 text-xs transition hover:bg-zinc-100/80 ${
+                      !isCollapsed ? 'border-b border-zinc-200' : ''
+                    }`}
+                  >
                     <div className="flex min-w-0 items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setCollapsedFiles((prev) => ({ ...prev, [file.path]: !prev[file.path] }))
-                        }
-                        className="rounded p-0.5 text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-800"
-                      >
+                      <span className="rounded p-0.5 text-zinc-500">
                         {isCollapsed ? (
                           <ChevronRight className="h-3.5 w-3.5" />
                         ) : (
                           <ChevronDown className="h-3.5 w-3.5" />
                         )}
-                      </button>
+                      </span>
 
                       <span className="truncate font-mono font-medium text-zinc-900">
                         {file.path}
@@ -521,7 +530,10 @@ export function PatchDiffViewer({
                       <button
                         type="button"
                         title="复制文件路径"
-                        onClick={() => handleCopyPath(file.path)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleCopyPath(file.path);
+                        }}
                         className="rounded p-1 text-zinc-400 hover:bg-zinc-200/70 hover:text-zinc-700"
                       >
                         {copiedPath === file.path ? (
@@ -552,7 +564,9 @@ export function PatchDiffViewer({
                           data={{
                             oldFile: { fileName: file.oldPath, fileLang: file.lang },
                             newFile: { fileName: file.path, fileLang: file.lang },
-                            hunks: file.displayHunks,
+                            hunks: [
+                              `--- a/${file.oldPath}\n+++ b/${file.path}\n${file.displayHunks.join('\n')}`,
+                            ],
                           }}
                           diffViewMode={
                             viewMode === 'split' ? DiffModeEnum.Split : DiffModeEnum.Unified
