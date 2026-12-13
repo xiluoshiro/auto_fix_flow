@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, Plus, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ASSIGNEE_OPTIONS,
   BUILD_MODES,
@@ -51,6 +51,14 @@ export function CreateRunModal({
     ...globalPolicy.stageGates,
   });
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
   const toggleGate = (key: StageKey) => {
     setStageGates((prev) => ({
       ...prev,
@@ -76,7 +84,12 @@ export function CreateRunModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4">
+    <div
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4"
+    >
       <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-3.5">
           <h2 className="text-sm font-semibold text-zinc-900">新建修复任务</h2>

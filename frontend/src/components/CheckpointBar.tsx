@@ -7,7 +7,7 @@ import {
   ShieldAlert,
   Zap,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { getStageTitle, type HumanActionType, type PipelineRun, type StageKey } from '../types/pipeline';
 
 interface CheckpointBarProps {
@@ -36,6 +36,15 @@ export function CheckpointBar({
   const [modalMode, setModalMode] = useState<'STEER' | 'REJECT' | 'ABORT' | null>(null);
   const [comment, setComment] = useState('');
   const [holdWorkspace, setHoldWorkspace] = useState(true);
+
+  useEffect(() => {
+    if (!modalMode) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setModalMode(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [modalMode]);
 
   if (run.status === 'COMPLETED' || run.status === 'ABORTED') {
     return null;
@@ -219,7 +228,12 @@ export function CheckpointBar({
       </div>
 
       {modalMode && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4">
+        <div
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setModalMode(null);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4"
+        >
           <div className="w-full max-w-lg rounded-lg border border-zinc-200 bg-white p-5 shadow-xl">
             <h3 className="text-sm font-semibold text-zinc-900">
               {modalMode === 'STEER' && '停止当前执行并补充排查提示'}

@@ -49,10 +49,17 @@ export function PipelineGraph({
   const visibleDefs = STAGE_DEFINITIONS.filter((def) => !def.isExtension || showExtensionStages);
 
   return (
-    <aside className="w-full shrink-0 lg:w-60">
+    <aside className="w-full shrink-0 lg:w-64">
       <div className="rounded-lg border border-zinc-200 bg-white p-2">
-        <div className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-          执行步骤
+        <div className="flex items-center justify-between px-2.5 py-1.5">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+            执行步骤
+          </span>
+          {canEditGates && (
+            <span className="text-[10px] text-zinc-400" title="未完成步骤可直接切换人工审批或自动通过">
+              点击开关可改审批
+            </span>
+          )}
         </div>
 
         <nav className="space-y-0.5">
@@ -60,7 +67,8 @@ export function PipelineGraph({
             const st = stages[def.key];
             const latest = st.attempts[st.attempts.length - 1];
             const isSelected = selectedStage === def.key;
-            const gateLocked = !canEditGates || st.status === 'PASSED' || st.status === 'ABORTED';
+            const isFinished = st.status === 'PASSED' || st.status === 'ABORTED';
+            const gateLocked = !canEditGates || isFinished || st.status === 'WAITING_HUMAN';
             const isManual = st.gateMode === 'MANUAL';
 
             return (
@@ -99,30 +107,37 @@ export function PipelineGraph({
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={gateLocked}
-                  title={
-                    isManual
-                      ? gateLocked
-                        ? '人工审批节点'
-                        : '人工审批节点（点击切换为自动通过）'
-                      : gateLocked
-                        ? '自动通过节点'
-                        : '自动通过节点（点击切换为人工审批）'
-                  }
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (!gateLocked) onToggleGate(def.key);
-                  }}
-                  className={`shrink-0 rounded p-1 transition ${
-                    isManual
-                      ? 'text-amber-600 hover:bg-amber-50'
-                      : 'text-zinc-300 opacity-0 group-hover:opacity-100 hover:bg-zinc-200/70 hover:text-zinc-600'
-                  } ${gateLocked ? 'cursor-default' : ''}`}
-                >
-                  {isManual ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
-                </button>
+                {!gateLocked ? (
+                  <button
+                    type="button"
+                    title={
+                      isManual
+                        ? '当前：人工审批（点击切换为自动通过）'
+                        : '当前：自动通过（点击切换为人工审批）'
+                    }
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onToggleGate(def.key);
+                    }}
+                    className={`inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium transition ${
+                      isManual
+                        ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                        : 'border-zinc-200 bg-white text-zinc-500 hover:border-zinc-400 hover:text-zinc-800'
+                    }`}
+                  >
+                    {isManual ? <Lock className="h-2.5 w-2.5" /> : <Unlock className="h-2.5 w-2.5" />}
+                    <span>{isManual ? '人工' : '自动'}</span>
+                  </button>
+                ) : (
+                  isManual && (
+                    <span
+                      title={isFinished ? '已完成步骤（人工审批）' : '当前仅 reviewer/admin 可切换'}
+                      className="shrink-0 px-1 text-amber-500/80"
+                    >
+                      <Lock className="h-3 w-3" />
+                    </span>
+                  )
+                )}
               </div>
             );
           })}

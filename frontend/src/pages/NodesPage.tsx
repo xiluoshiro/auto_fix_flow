@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, Pencil, PlusCircle, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { RunnerNode, UserRole } from '../types/pipeline';
 
 interface NodesPageProps {
@@ -27,6 +27,15 @@ export function NodesPage({ nodes, userRole, onUpdateNode }: NodesPageProps) {
   const [queues, setQueues] = useState<string[]>([]);
 
   const isAdmin = userRole === 'admin';
+
+  useEffect(() => {
+    if (!editingNode) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setEditingNode(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editingNode]);
 
   const openEdit = (node: RunnerNode) => {
     setEditingNode(node);
@@ -179,7 +188,12 @@ docker-compose -f docker-compose.runner.yml up -d`}
       </div>
 
       {editingNode && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4">
+        <div
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setEditingNode(null);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4"
+        >
           <div className="w-full max-w-md rounded-lg border border-zinc-200 bg-white p-5 shadow-xl">
             <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
               <div>

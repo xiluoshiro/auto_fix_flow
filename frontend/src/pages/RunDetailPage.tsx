@@ -261,6 +261,8 @@ export function RunDetailPage({
         run={run}
         stageKey={selectedStage}
         attempt={activeAttempt}
+        canEditGates={canAct}
+        onToggleGate={(key) => onToggleGate(run.id, key)}
         onClose={() => setDrawerOpen(false)}
       />
     </div>

@@ -1,6 +1,7 @@
-import { BookOpen, ChevronDown, ChevronRight, History, X } from 'lucide-react';
-import { useState } from 'react';
+import { BookOpen, ChevronDown, ChevronRight, History, Lock, Unlock, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import {
+  STAGE_DEFINITIONS,
   getStageTitle,
   type HumanActionRecord,
   type JudgeResult,
@@ -78,6 +79,8 @@ interface RunDetailsDrawerProps {
   run: PipelineRun;
   stageKey: StageKey;
   attempt?: StageAttempt;
+  canEditGates: boolean;
+  onToggleGate: (stageKey: StageKey) => void;
   onClose: () => void;
 }
 
@@ -86,14 +89,30 @@ export function RunDetailsDrawer({
   run,
   stageKey,
   attempt,
+  canEditGates,
+  onToggleGate,
   onClose,
 }: RunDetailsDrawerProps) {
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const kbRefs = attempt?.judge?.kbReferences ?? [];
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-zinc-950/30">
+    <div
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex justify-end bg-zinc-950/30"
+    >
       <div className="flex h-full w-full max-w-md flex-col border-l border-zinc-200 bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-3.5">
           <div className="text-sm font-semibold text-zinc-900">任务详情与操作记录</div>
@@ -184,6 +203,52 @@ export function RunDetailsDrawer({
               </div>
             </section>
           )}
+
+          {/* Per-Run Checkpoint Gates */}
+          <section className="space-y-2">
+            <div className="flex items-center justify-between">
+              <h3 className="font-semibold uppercase tracking-wider text-zinc-400">步骤审批设置</h3>
+              <span className="text-[11px] text-zinc-400">未完成步骤可动态调整</span>
+            </div>
+            <div className="divide-y divide-zinc-100 rounded-lg border border-zinc-200 bg-white">
+              {STAGE_DEFINITIONS.filter((d) => !d.isExtension || run.showExtensionStages).map(
+                (def) => {
+                  const st = run.stages[def.key];
+                  const isFinished = st.status === 'PASSED' || st.status === 'ABORTED';
+                  const locked = !canEditGates || isFinished || st.status === 'WAITING_HUMAN';
+                  const isManual = st.gateMode === 'MANUAL';
+
+                  return (
+                    <div
+                      key={def.key}
+                      className="flex items-center justify-between px-3 py-2 text-xs"
+                    >
+                      <span className="text-zinc-700">
+                        {def.order}. {def.title}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={locked}
+                        onClick={() => onToggleGate(def.key)}
+                        className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-medium transition ${
+                          isManual
+                            ? 'border-amber-200 bg-amber-50 text-amber-800'
+                            : 'border-zinc-200 bg-zinc-50 text-zinc-600'
+                        } disabled:cursor-not-allowed disabled:opacity-50`}
+                      >
+                        {isManual ? (
+                          <Lock className="h-3 w-3" />
+                        ) : (
+                          <Unlock className="h-3 w-3" />
+                        )}
+                        <span>{isManual ? '人工审批' : '自动通过'}</span>
+                      </button>
+                    </div>
+                  );
+                },
+              )}
+            </div>
+          </section>
 
           {/* Audit Log */}
           <section className="space-y-2">

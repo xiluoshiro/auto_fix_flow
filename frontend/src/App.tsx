@@ -10,12 +10,53 @@ import type { UserRole } from './types/pipeline';
 
 type NavTab = 'runs' | 'policies' | 'nodes';
 
+interface RouteState {
+  nav: NavTab;
+  runId: string | null;
+}
+
+function parseRouteFromLocation(): RouteState {
+  const path = window.location.pathname.replace(/\/+$/, '') || '/';
+  if (path === '/policies') return { nav: 'policies', runId: null };
+  if (path === '/nodes') return { nav: 'nodes', runId: null };
+  const runMatch = /^\/runs\/([^/]+)$/.exec(path);
+  if (runMatch) {
+    return { nav: 'runs', runId: decodeURIComponent(runMatch[1]) };
+  }
+  return { nav: 'runs', runId: null };
+}
+
+function buildRoutePath(nav: NavTab, runId: string | null): string {
+  if (nav === 'policies') return '/policies';
+  if (nav === 'nodes') return '/nodes';
+  if (runId) return `/runs/${encodeURIComponent(runId)}`;
+  return '/runs';
+}
+
 export function App() {
   const config = getAppConfig();
   const [snapshot, setSnapshot] = useState(() => mockEngine.getSnapshot());
-  const [activeNav, setActiveNav] = useState<NavTab>('runs');
-  const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  const [route, setRoute] = useState<RouteState>(() => parseRouteFromLocation());
   const [showCreateModal, setShowCreateModal] = useState(false);
+
+  const activeNav = route.nav;
+  const selectedRunId = route.runId;
+
+  const navigate = (nav: NavTab, runId: string | null = null) => {
+    const nextPath = buildRoutePath(nav, runId);
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({ nav, runId }, '', nextPath);
+    }
+    setRoute({ nav, runId });
+  };
+
+  useEffect(() => {
+    const onPopState = () => {
+      setRoute(parseRouteFromLocation());
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   useEffect(() => {
     return mockEngine.subscribe(() => {
@@ -37,10 +78,7 @@ export function App() {
           <div className="flex h-full items-center gap-6">
             <button
               type="button"
-              onClick={() => {
-                setSelectedRunId(null);
-                setActiveNav('runs');
-              }}
+              onClick={() => navigate('runs', null)}
               className="flex items-center gap-2 text-left"
             >
               <span className="flex h-6 w-6 items-center justify-center rounded bg-zinc-900 font-mono text-[11px] font-bold text-white">
@@ -54,10 +92,7 @@ export function App() {
             <nav className="flex h-full items-center gap-1">
               <button
                 type="button"
-                onClick={() => {
-                  setSelectedRunId(null);
-                  setActiveNav('runs');
-                }}
+                onClick={() => navigate('runs', null)}
                 className={`relative flex h-full items-center gap-1.5 px-3 text-xs font-medium transition ${
                   activeNav === 'runs'
                     ? 'text-zinc-950'
@@ -77,10 +112,7 @@ export function App() {
 
               <button
                 type="button"
-                onClick={() => {
-                  setSelectedRunId(null);
-                  setActiveNav('policies');
-                }}
+                onClick={() => navigate('policies', null)}
                 className={`relative flex h-full items-center px-3 text-xs font-medium transition ${
                   activeNav === 'policies'
                     ? 'text-zinc-950'
@@ -95,10 +127,7 @@ export function App() {
 
               <button
                 type="button"
-                onClick={() => {
-                  setSelectedRunId(null);
-                  setActiveNav('nodes');
-                }}
+                onClick={() => navigate('nodes', null)}
                 className={`relative flex h-full items-center px-3 text-xs font-medium transition ${
                   activeNav === 'nodes'
                     ? 'text-zinc-950'
@@ -142,7 +171,7 @@ export function App() {
           <RunDetailPage
             run={selectedRun}
             userRole={snapshot.currentUser.role}
-            onBack={() => setSelectedRunId(null)}
+            onBack={() => navigate('runs', null)}
             onToggleGate={(runId, stageKey) => mockEngine.toggleRunStageGate(runId, stageKey)}
             onToggleExtensions={(runId, enabled) =>
               mockEngine.toggleExtensionStages(runId, enabled)
@@ -157,7 +186,7 @@ export function App() {
           <RunsListPage
             runs={snapshot.runs}
             enableMockTrigger={config.enableMockTrigger}
-            onSelectRun={(runId) => setSelectedRunId(runId)}
+            onSelectRun={(runId) => navigate('runs', runId)}
             onOpenCreate={() => setShowCreateModal(true)}
           />
         ) : activeNav === 'policies' ? (
@@ -183,8 +212,7 @@ export function App() {
           onSubmit={(payload) => {
             const created = mockEngine.createRun(payload);
             setShowCreateModal(false);
-            setActiveNav('runs');
-            setSelectedRunId(created.id);
+            navigate('runs', created.id);
           }}
         />
       )}
