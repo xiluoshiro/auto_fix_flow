@@ -19,7 +19,7 @@ services:
     depends_on:
       - postgres
     ports:
-      - "8000:8000"
+      - "24800:24800"
     environment:
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-autofix}:${POSTGRES_PASSWORD:-autofix_dev}@postgres:5432/${POSTGRES_DB:-autofixflow}
       ADAPTER_MODE: ${ADAPTER_MODE:-mock}

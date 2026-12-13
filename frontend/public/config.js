@@ -1,7 +1,7 @@
 window.__APP_CONFIG__ = {
   appTitle: 'AutoFixFlow',
   apiBaseUrl: '/api/v1',
-  dataSource: 'mock',
+  dataSource: 'api',
   enableMockTrigger: true,
   enableMockRoleSwitch: true,
   gitWebBaseUrl: 'https://git.internal.local',
