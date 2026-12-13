@@ -163,10 +163,8 @@ export function App() {
         ) : activeNav === 'policies' ? (
           <PoliciesPage
             globalPolicy={snapshot.globalPolicy}
-            policies={snapshot.policies}
             userRole={snapshot.currentUser.role}
             onSaveGlobalPolicy={(policy) => mockEngine.updateGlobalPolicy(policy)}
-            onSaveRepoPolicy={(policy) => mockEngine.updateRepoPolicy(policy)}
           />
         ) : (
           <NodesPage
@@ -180,7 +178,6 @@ export function App() {
       {showCreateModal && (
         <CreateRunModal
           globalPolicy={snapshot.globalPolicy}
-          policies={snapshot.policies}
           enableMockTrigger={config.enableMockTrigger}
           onClose={() => setShowCreateModal(false)}
           onSubmit={(payload) => {

@@ -1,18 +1,19 @@
 import { ChevronDown, ChevronRight, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import {
+  ASSIGNEE_OPTIONS,
+  BUILD_MODES,
+  DEPLOYMENT_TOPOLOGIES,
   STAGE_DEFINITIONS,
   type CreateRunPayload,
   type DemoScenario,
   type GateMode,
   type GlobalPipelinePolicy,
-  type RepoPolicy,
   type StageKey,
 } from '../types/pipeline';
 
 interface CreateRunModalProps {
   globalPolicy: GlobalPipelinePolicy;
-  policies: RepoPolicy[];
   enableMockTrigger: boolean;
   onClose: () => void;
   onSubmit: (payload: CreateRunPayload) => void;
@@ -26,44 +27,29 @@ const SCENARIO_LABEL: Record<DemoScenario, string> = {
 
 export function CreateRunModal({
   globalPolicy,
-  policies,
   enableMockTrigger,
   onClose,
   onSubmit,
 }: CreateRunModalProps) {
-  const defaultPolicy = policies[0];
-  const [repoKey, setRepoKey] = useState(defaultPolicy.repoKey);
-  const selectedPolicy = policies.find((p) => p.repoKey === repoKey) ?? defaultPolicy;
-
   const [ticketId, setTicketId] = useState('BUG-8955');
+  const [tVersion, setTVersion] = useState('508.0.T1.B300');
+  const [assignee, setAssignee] = useState<string>(ASSIGNEE_OPTIONS[0]);
+
+  const [baseBranch, setBaseBranch] = useState('dev_storage');
+  const [deploymentTopology, setDeploymentTopology] = useState<string>(DEPLOYMENT_TOPOLOGIES[0]);
+  const [buildMode, setBuildMode] = useState<string>(BUILD_MODES[0]);
+
   const [title, setTitle] = useState('高并发节点下线后偶发索引压缩空指针崩溃');
-  const [baseBranch, setBaseBranch] = useState(selectedPolicy.defaultBaseBranch);
-  const [tVersion, setTVersion] = useState('T-20261213-01');
-  const [deploymentTopology, setDeploymentTopology] = useState(
-    selectedPolicy.defaultDeploymentTopology,
-  );
-  const [moduleHint, setModuleHint] = useState('src/storage/compaction');
   const [description, setDescription] = useState(
     'T 版本压测环境中下线 1 个存储节点并触发后台 compaction，storage_server 约 3 分钟内触发 SIGSEGV。',
   );
-  const [errorExcerpt, setErrorExcerpt] = useState(
-    'SIGSEGV at CompactionPlanner::selectInputSegments() + 0x4c (compaction_planner.cpp:219)',
-  );
+
   const [scenario, setScenario] = useState<DemoScenario>('A_SMOOTH');
   const [showExtensionStages, setShowExtensionStages] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [stageGates, setStageGates] = useState<Record<StageKey, GateMode>>({
     ...globalPolicy.stageGates,
   });
-
-  const handleRepoChange = (newKey: string) => {
-    setRepoKey(newKey);
-    const p = policies.find((item) => item.repoKey === newKey);
-    if (p) {
-      setBaseBranch(p.defaultBaseBranch);
-      setDeploymentTopology(p.defaultDeploymentTopology);
-    }
-  };
 
   const toggleGate = (key: StageKey) => {
     setStageGates((prev) => ({
@@ -77,13 +63,12 @@ export function CreateRunModal({
     onSubmit({
       ticketId,
       title,
-      repoKey,
+      assignee,
       baseBranch,
       tVersion,
       deploymentTopology,
-      moduleHint,
+      buildMode,
       description,
-      errorExcerpt,
       scenario,
       showExtensionStages,
       stageGates,
@@ -105,6 +90,7 @@ export function CreateRunModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 overflow-y-auto p-5 text-xs">
+          {/* Row 1: 问题单号 | 问题版本 | 责任人 */}
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
               <label className="mb-1 block font-medium text-zinc-700">问题单号</label>
@@ -116,40 +102,32 @@ export function CreateRunModal({
               />
             </div>
             <div>
-              <label className="mb-1 block font-medium text-zinc-700">T 版本号</label>
+              <label className="mb-1 block font-medium text-zinc-700">问题版本</label>
               <input
                 required
                 value={tVersion}
                 onChange={(e) => setTVersion(e.target.value)}
+                placeholder="例如 508.0.T1.B300"
                 className="w-full rounded-md border border-zinc-300 px-3 py-1.5 font-mono focus:border-zinc-900 focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block font-medium text-zinc-700">目标仓库</label>
+              <label className="mb-1 block font-medium text-zinc-700">责任人</label>
               <select
-                value={repoKey}
-                onChange={(e) => handleRepoChange(e.target.value)}
+                value={assignee}
+                onChange={(e) => setAssignee(e.target.value)}
                 className="w-full rounded-md border border-zinc-300 px-3 py-1.5 focus:border-zinc-900 focus:outline-none"
               >
-                {policies.map((p) => (
-                  <option key={p.repoKey} value={p.repoKey}>
-                    {p.repoKey}
+                {ASSIGNEE_OPTIONS.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
                   </option>
                 ))}
               </select>
             </div>
           </div>
 
-          <div>
-            <label className="mb-1 block font-medium text-zinc-700">任务标题</label>
-            <input
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="w-full rounded-md border border-zinc-300 px-3 py-1.5 focus:border-zinc-900 focus:outline-none"
-            />
-          </div>
-
+          {/* Row 2: 基线分支 | 部署形态 | 编包方式 */}
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
               <label className="mb-1 block font-medium text-zinc-700">基线分支</label>
@@ -167,7 +145,7 @@ export function CreateRunModal({
                 onChange={(e) => setDeploymentTopology(e.target.value)}
                 className="w-full rounded-md border border-zinc-300 px-3 py-1.5 font-mono focus:border-zinc-900 focus:outline-none"
               >
-                {selectedPolicy.availableTopologies.map((topo) => (
+                {DEPLOYMENT_TOPOLOGIES.map((topo) => (
                   <option key={topo} value={topo}>
                     {topo}
                   </option>
@@ -175,37 +153,46 @@ export function CreateRunModal({
               </select>
             </div>
             <div>
-              <label className="mb-1 block font-medium text-zinc-700">关联模块（可选）</label>
-              <input
-                value={moduleHint}
-                onChange={(e) => setModuleHint(e.target.value)}
-                placeholder="src/network/"
+              <label className="mb-1 block font-medium text-zinc-700">编包方式</label>
+              <select
+                value={buildMode}
+                onChange={(e) => setBuildMode(e.target.value)}
                 className="w-full rounded-md border border-zinc-300 px-3 py-1.5 font-mono focus:border-zinc-900 focus:outline-none"
-              />
+              >
+                {BUILD_MODES.map((mode) => (
+                  <option key={mode} value={mode}>
+                    {mode}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 
+          {/* Row 3: 任务标题 */}
           <div>
-            <label className="mb-1 block font-medium text-zinc-700">缺陷描述</label>
-            <textarea
+            <label className="mb-1 block font-medium text-zinc-700">任务标题</label>
+            <input
               required
-              rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
               className="w-full rounded-md border border-zinc-300 px-3 py-1.5 focus:border-zinc-900 focus:outline-none"
             />
           </div>
 
+          {/* Row 4: 缺陷描述 */}
           <div>
-            <label className="mb-1 block font-medium text-zinc-700">关键错误日志</label>
-            <input
-              value={errorExcerpt}
-              onChange={(e) => setErrorExcerpt(e.target.value)}
-              className="w-full rounded-md border border-zinc-300 bg-zinc-50 px-3 py-1.5 font-mono focus:border-zinc-900 focus:outline-none"
+            <label className="mb-1 block font-medium text-zinc-700">缺陷描述</label>
+            <textarea
+              required
+              rows={5}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="输入现象描述、触发条件、关键日志或堆栈摘要..."
+              className="w-full rounded-md border border-zinc-300 px-3 py-2 leading-5 focus:border-zinc-900 focus:outline-none"
             />
           </div>
 
-          {/* Progressive Disclosure for Demo Scenarios & Gate Overrides */}
+          {/* Row 5: 高级选项 */}
           <div className="rounded-md border border-zinc-200 bg-zinc-50/70">
             <button
               type="button"

@@ -101,8 +101,6 @@ export function RunDetailPage({
           <h1 className="text-base font-semibold tracking-tight text-zinc-950">{run.title}</h1>
 
           <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-zinc-500">
-            <span>{run.repoKey}</span>
-            <span className="text-zinc-300">·</span>
             <span className="inline-flex items-center gap-1">
               <GitBranch className="h-3 w-3" />
               {run.baseBranch} ← {run.forkBranch}
@@ -111,6 +109,8 @@ export function RunDetailPage({
             <span>{run.tVersion}</span>
             <span className="text-zinc-300">·</span>
             <span>{run.deploymentTopology}</span>
+            <span className="text-zinc-300">·</span>
+            <span>{run.buildMode}</span>
           </div>
         </div>
 

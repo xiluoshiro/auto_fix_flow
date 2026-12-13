@@ -116,7 +116,7 @@ export function RunDetailsDrawer({
                 <dd className="font-mono text-zinc-800">{run.id}</dd>
               </div>
               <div className="flex justify-between gap-2">
-                <dt className="text-zinc-500">T 版本</dt>
+                <dt className="text-zinc-500">问题版本</dt>
                 <dd className="font-mono text-zinc-800">{run.tVersion}</dd>
               </div>
               <div className="flex justify-between gap-2">
@@ -124,7 +124,11 @@ export function RunDetailsDrawer({
                 <dd className="font-mono text-zinc-800">{run.deploymentTopology}</dd>
               </div>
               <div className="flex justify-between gap-2">
-                <dt className="text-zinc-500">创建人</dt>
+                <dt className="text-zinc-500">编包方式</dt>
+                <dd className="font-mono text-zinc-800">{run.buildMode}</dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-zinc-500">责任人</dt>
                 <dd className="text-zinc-800">{run.creatorName}</dd>
               </div>
               <div className="flex justify-between gap-2">

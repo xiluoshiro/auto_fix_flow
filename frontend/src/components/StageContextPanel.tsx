@@ -41,18 +41,15 @@ export function StageContextPanel({
     return (
       <div className="space-y-4">
         <div className="rounded-lg border border-zinc-200 bg-white p-4">
-          <div className="text-xs font-medium text-zinc-500">问题描述与报错摘录</div>
-          <p className="mt-2 text-[13px] leading-6 text-zinc-800">{run.description}</p>
-          {run.errorExcerpt && (
-            <pre className="mt-3 overflow-x-auto rounded-md border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs text-rose-300">
-              {run.errorExcerpt}
-            </pre>
-          )}
+          <div className="text-xs font-medium text-zinc-500">缺陷描述与问题细节</div>
+          <p className="mt-2 whitespace-pre-wrap text-[13px] leading-6 text-zinc-800">
+            {run.description}
+          </p>
         </div>
 
-        <div className="grid gap-3 rounded-lg border border-zinc-200 bg-white p-4 text-xs sm:grid-cols-2">
+        <div className="grid gap-3 rounded-lg border border-zinc-200 bg-white p-4 text-xs sm:grid-cols-4">
           <div>
-            <div className="text-zinc-500">目标 T 版本</div>
+            <div className="text-zinc-500">问题版本</div>
             <div className="mt-0.5 font-mono font-medium text-zinc-900">{run.tVersion}</div>
           </div>
           <div>
@@ -60,16 +57,12 @@ export function StageContextPanel({
             <div className="mt-0.5 font-mono font-medium text-zinc-900">{run.deploymentTopology}</div>
           </div>
           <div>
-            <div className="text-zinc-500">上游基线</div>
-            <div className="mt-0.5 truncate font-mono text-zinc-700">
-              {run.repoUrl} ({run.baseBranch})
-            </div>
+            <div className="text-zinc-500">编包方式</div>
+            <div className="mt-0.5 font-mono font-medium text-zinc-900">{run.buildMode}</div>
           </div>
           <div>
-            <div className="text-zinc-500">Fork 推送分支</div>
-            <div className="mt-0.5 truncate font-mono text-zinc-700">
-              {run.forkRepoUrl} ({run.forkBranch})
-            </div>
+            <div className="text-zinc-500">责任人</div>
+            <div className="mt-0.5 font-medium text-zinc-900">{run.creatorName}</div>
           </div>
         </div>
       </div>
@@ -83,11 +76,15 @@ export function StageContextPanel({
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-white px-4 py-2.5 text-xs">
           <div className="flex flex-wrap items-center gap-3 text-zinc-600">
             <span>
-              T 版本 <strong className="font-mono text-zinc-900">{run.tVersion}</strong>
+              版本 <strong className="font-mono text-zinc-900">{run.tVersion}</strong>
             </span>
             <span className="text-zinc-300">·</span>
             <span>
-              部署形态 <span className="font-mono text-zinc-800">{run.deploymentTopology}</span>
+              形态 <span className="font-mono text-zinc-800">{run.deploymentTopology}</span>
+            </span>
+            <span className="text-zinc-300">·</span>
+            <span>
+              编包 <span className="font-mono text-zinc-800">{run.buildMode}</span>
             </span>
             {attempt.runnerNode && (
               <>
@@ -207,7 +204,7 @@ export function StageContextPanel({
             {attempt.targetedCheckCommand ?? 'make storage_unit_check'}
           </code>
           <span className="font-mono text-[11px] text-zinc-500">
-            目录形态：{run.deploymentTopology}
+            {run.deploymentTopology} · {run.buildMode}
           </span>
         </div>
 

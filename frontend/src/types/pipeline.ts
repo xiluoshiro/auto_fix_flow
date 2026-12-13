@@ -260,15 +260,9 @@ export interface GlobalPipelinePolicy {
   updatedAt: string;
 }
 
-export interface RepoPolicy {
-  repoKey: string;
-  repoUrl: string;
-  forkRepoUrl: string;
-  defaultBaseBranch: string;
-  defaultDeploymentTopology: string;
-  availableTopologies: string[];
-  makeCheckTarget: string;
-}
+export const DEPLOYMENT_TOPOLOGIES = ['distributed', 'standalone', 'multi-dc', 'edge-compact'] as const;
+export const BUILD_MODES = ['release', 'debug', 'relwithdebinfo', 'asan'] as const;
+export const ASSIGNEE_OPTIONS = ['张工', '李工', '陈工', '王工'] as const;
 
 export interface PipelineRun {
   id: string;
@@ -281,9 +275,8 @@ export interface PipelineRun {
   forkBranch: string;
   tVersion: string;
   deploymentTopology: string;
-  moduleHint?: string;
+  buildMode: string;
   description: string;
-  errorExcerpt: string;
   creatorId: string;
   creatorName: string;
   scenario: DemoScenario;
@@ -325,13 +318,12 @@ export interface AuthUser {
 export interface CreateRunPayload {
   ticketId: string;
   title: string;
-  repoKey: string;
+  assignee: string;
   baseBranch: string;
   tVersion: string;
   deploymentTopology: string;
-  moduleHint?: string;
+  buildMode: string;
   description: string;
-  errorExcerpt: string;
   scenario: DemoScenario;
   showExtensionStages: boolean;
   stageGates: Record<StageKey, GateMode>;

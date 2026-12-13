@@ -153,11 +153,13 @@ export function RunsListPage({
                       <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-zinc-500">
                         <span>{run.ticketId}</span>
                         <span className="text-zinc-300">·</span>
-                        <span>{run.repoKey}</span>
+                        <span>{run.tVersion}</span>
                         <span className="text-zinc-300">·</span>
                         <span>{run.baseBranch}</span>
                         <span className="text-zinc-300">·</span>
-                        <span>{run.tVersion}</span>
+                        <span>{run.deploymentTopology}</span>
+                        <span className="text-zinc-300">·</span>
+                        <span>{run.buildMode}</span>
                       </div>
                     </td>
 

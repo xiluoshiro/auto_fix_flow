@@ -175,9 +175,7 @@ export function PatchDiffViewer({
                   : 'bg-emerald-100/80 text-emerald-800'
               }`}
             >
-              {cmakeDecision.needCmake
-                ? `重跑 CMake · ~${cmakeDecision.estimatedMinutes}m`
-                : `增量 Make · ~${cmakeDecision.estimatedMinutes}m`}
+              {cmakeDecision.needCmake ? '重跑 CMake' : '增量 Make'}
             </span>
           </div>
 

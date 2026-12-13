@@ -96,7 +96,7 @@ docker-compose -f docker-compose.runner.yml up -d`}
                 <th className="px-4 py-2.5 font-medium">ccache</th>
                 <th className="px-4 py-2.5 font-medium">队列标签</th>
                 <th className="px-4 py-2.5 text-right font-medium">状态</th>
-                {isAdmin && <th className="w-20 px-4 py-2.5 text-right font-medium">操作</th>}
+                {isAdmin && <th className="whitespace-nowrap px-4 py-2.5 text-right font-medium">操作</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100">
@@ -160,13 +160,13 @@ docker-compose -f docker-compose.runner.yml up -d`}
                     <div className="font-mono text-[11px] text-zinc-400">{node.lastHeartbeat}</div>
                   </td>
                   {isAdmin && (
-                    <td className="px-4 py-3 text-right">
+                    <td className="whitespace-nowrap px-4 py-3 text-right">
                       <button
                         type="button"
                         onClick={() => openEdit(node)}
-                        className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
+                        className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
                       >
-                        <Pencil className="h-3 w-3" />
+                        <Pencil className="h-3 w-3 shrink-0" />
                         <span>编辑</span>
                       </button>
                     </td>

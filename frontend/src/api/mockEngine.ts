@@ -1,6 +1,6 @@
 import {
+  FIXED_REPO_CONFIG,
   INITIAL_GLOBAL_POLICY,
-  INITIAL_POLICIES,
   INITIAL_RUNS,
   INITIAL_RUNNER_NODES,
   SAMPLE_FIX_PATCH_SESSION,
@@ -16,7 +16,6 @@ import {
   type JenkinsDiffCase,
   type LogLine,
   type PipelineRun,
-  type RepoPolicy,
   type RunnerNode,
   type StageAttempt,
   type StageExecution,
@@ -58,7 +57,6 @@ const ALL_STAGE_ORDER: StageKey[] = STAGE_DEFINITIONS.map((s) => s.key);
 class MockPipelineEngine {
   private runs: PipelineRun[] = structuredClone(INITIAL_RUNS);
   private globalPolicy: GlobalPipelinePolicy = structuredClone(INITIAL_GLOBAL_POLICY);
-  private policies: RepoPolicy[] = structuredClone(INITIAL_POLICIES);
   private nodes: RunnerNode[] = structuredClone(INITIAL_RUNNER_NODES);
   private currentUser: AuthUser = {
     id: 'emp-1024',
@@ -84,7 +82,6 @@ class MockPipelineEngine {
     return {
       runs: this.runs,
       globalPolicy: this.globalPolicy,
-      policies: this.policies,
       nodes: this.nodes,
       currentUser: this.currentUser,
     };
@@ -129,7 +126,6 @@ class MockPipelineEngine {
   }
 
   createRun(payload: CreateRunPayload): PipelineRun {
-    const policy = this.policies.find((p) => p.repoKey === payload.repoKey) ?? this.policies[0];
     const id = `RUN-2026-${1043 + this.runs.length}`;
     const gates: Record<StageKey, GateMode> = { ...payload.stageGates };
     const stages = {} as Record<StageKey, StageExecution>;
@@ -148,18 +144,17 @@ class MockPipelineEngine {
       id,
       ticketId: payload.ticketId.trim() || `BUG-${9000 + this.runs.length}`,
       title: payload.title.trim(),
-      repoKey: policy.repoKey,
-      repoUrl: policy.repoUrl,
-      forkRepoUrl: policy.forkRepoUrl,
-      baseBranch: payload.baseBranch.trim() || policy.defaultBaseBranch,
+      repoKey: FIXED_REPO_CONFIG.repoKey,
+      repoUrl: FIXED_REPO_CONFIG.repoUrl,
+      forkRepoUrl: FIXED_REPO_CONFIG.forkRepoUrl,
+      baseBranch: payload.baseBranch.trim() || FIXED_REPO_CONFIG.defaultBaseBranch,
       forkBranch: `ai-check/${payload.ticketId.trim() || 'ticket'}`,
-      tVersion: payload.tVersion.trim() || 'T-20261213-01',
-      deploymentTopology: payload.deploymentTopology || policy.defaultDeploymentTopology,
-      moduleHint: payload.moduleHint?.trim() || undefined,
+      tVersion: payload.tVersion.trim() || '508.0.T1.B300',
+      deploymentTopology: payload.deploymentTopology || 'distributed',
+      buildMode: payload.buildMode || 'release',
       description: payload.description.trim(),
-      errorExcerpt: payload.errorExcerpt.trim(),
       creatorId: this.currentUser.id,
-      creatorName: this.currentUser.name,
+      creatorName: payload.assignee || this.currentUser.name,
       scenario: payload.scenario,
       status: 'RUNNING',
       currentStage: 'intake',
@@ -214,13 +209,6 @@ class MockPipelineEngine {
       updatedBy: this.currentUser.name,
       updatedAt: nowDateTime(),
     };
-    this.emit();
-  }
-
-  updateRepoPolicy(updated: RepoPolicy) {
-    this.policies = this.policies.map((p) =>
-      p.repoKey === updated.repoKey ? structuredClone(updated) : p,
-    );
     this.emit();
   }
 
@@ -336,13 +324,16 @@ class MockPipelineEngine {
     switch (stageKey) {
       case 'intake':
         return [
-          { level: 'INFO', text: `[intake] 校验字段: T=${run.tVersion}, 分支=${run.baseBranch}, 部署形态=${run.deploymentTopology}` },
-          { level: 'INFO', text: '[intake] FastGPT KB-1 检索完成，已生成 issue_spec.json' },
+          {
+            level: 'INFO',
+            text: `[intake] 解析工单: 版本=${run.tVersion}, 分支=${run.baseBranch}, 部署=${run.deploymentTopology}, 编包=${run.buildMode}`,
+          },
+          { level: 'INFO', text: '[intake] 历史案例检索完成，生成问题规格' },
         ];
       case 'reproduce_t_version':
         return [
-          { level: 'INFO', text: `[t-repro] 弹性节点拉起 T 版本容器 ${run.tVersion} (~3min 快部署)...` },
-          { level: 'ERROR', text: `[t-repro] 稳定复现工单报错: ${run.errorExcerpt || 'process exited non-zero'}` },
+          { level: 'INFO', text: `[t-repro] 拉起问题版本容器 ${run.tVersion} (${run.deploymentTopology})...` },
+          { level: 'ERROR', text: `[t-repro] 稳定复现工单报错: ${run.description.slice(0, 72)}` },
           { level: 'GDB', text: '[gdb-cli] 附加容器进程捕获栈帧与本地变量快照 (exit_code=139)' },
         ];
       case 'build_and_fix':
@@ -371,8 +362,11 @@ class MockPipelineEngine {
         ];
       case 'targeted_check':
         return [
-          { level: 'INFO', text: `[targeted] 按部署形态 ${run.deploymentTopology} 在用例仓子目录执行 rg 关键字匹配` },
-          { level: 'MAKE', text: '[targeted] 在编译目录直接执行 make storage_unit_check ...' },
+          {
+            level: 'INFO',
+            text: `[targeted] 根据部署形态(${run.deploymentTopology}) + 编包方式(${run.buildMode}) 匹配相关测试子目录`,
+          },
+          { level: 'MAKE', text: '[targeted] 在编译目录执行 make ***check 定向验证...' },
           { level: 'INFO', text: '[targeted] 定向测试 3/3 全部 PASS' },
         ];
       case 'jenkins_full_ci':
