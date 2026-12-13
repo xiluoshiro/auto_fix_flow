@@ -3,42 +3,53 @@
 from __future__ import annotations
 
 import os
-import subprocess
 from typing import Any
 
 from .cmake_rules import detect_cmake_requirement
 from .config import WorkerSettings
 
 
-def _build_docker_run_cmd(
+def _run_docker_container(
     *,
     settings: WorkerSettings,
     image: str,
     run_id: str,
     extra_env: dict[str, str],
     inner_cmd: list[str],
-) -> list[str]:
+) -> tuple[int, str, str]:
+    import docker
+
+    client = docker.DockerClient(
+        base_url="unix://var/run/docker.sock",
+        version=os.getenv("DOCKER_API_VERSION", "1.39"),
+    )
     workspace_host = f"{settings.workspaces_dir.rstrip('/')}/{run_id}"
-    cmd = [
-        "docker",
-        "run",
-        "--rm",
-        "--cpus",
-        str(settings.container_cpus),
-        "--memory",
-        str(settings.container_memory),
-        "-e",
-        f"MAKE_JOBS={settings.make_jobs_cap}",
-        "-v",
-        f"{settings.ccache_dir}:/ccache",
-        "-v",
-        f"{workspace_host}:/workspace",
-    ]
-    for k, v in extra_env.items():
-        cmd.extend(["-e", f"{k}={v}"])
-    cmd.append(image)
-    cmd.extend(inner_cmd)
-    return cmd
+    env = {"MAKE_JOBS": str(settings.make_jobs_cap), **extra_env}
+    volumes = {
+        settings.ccache_dir: {"bind": "/ccache", "mode": "rw"},
+        workspace_host: {"bind": "/workspace", "mode": "rw"},
+    }
+    container = client.containers.run(
+        image=image,
+        command=inner_cmd,
+        environment=env,
+        volumes=volumes,
+        nano_cpus=int(float(settings.container_cpus) * 1_000_000_000),
+        mem_limit=settings.container_memory,
+        detach=True,
+    )
+    try:
+        result = container.wait()
+        exit_code = int(result.get("StatusCode", 1))
+        stdout = container.logs(stdout=True, stderr=False).decode("utf-8", errors="replace")
+        stderr = container.logs(stdout=False, stderr=True).decode("utf-8", errors="replace")
+        return exit_code, stdout, stderr
+    finally:
+        try:
+            container.remove(force=True)
+        except Exception:
+            pass
+        client.close()
 
 
 def execute_t_version_repro(
@@ -53,7 +64,7 @@ def execute_t_version_repro(
     if cfg.execution_mode == "docker":
         if not cfg.t_repro_image:
             raise RuntimeError("WORKER_EXECUTION_MODE=docker requires T_REPRO_IMAGE")
-        cmd = _build_docker_run_cmd(
+        exit_code, stdout, stderr = _run_docker_container(
             settings=cfg,
             image=cfg.t_repro_image,
             run_id=run_id,
@@ -63,17 +74,16 @@ def execute_t_version_repro(
             },
             inner_cmd=["/bin/bash", "-lc", "echo '[t-repro] Phase 4 T-version tool hook'"],
         )
-        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
         logs = [
             {
                 "level": "INFO",
-                "text": f"[worker:{cfg.node_id}] Docker({cfg.t_repro_image}) exit={proc.returncode}",
+                "text": f"[worker:{cfg.node_id}] Docker({cfg.t_repro_image}) exit={exit_code}",
             }
         ]
-        if proc.stdout.strip():
-            logs.append({"level": "INFO", "text": proc.stdout.strip()[:1000]})
-        if proc.stderr.strip():
-            logs.append({"level": "WARN", "text": proc.stderr.strip()[:1000]})
+        if stdout.strip():
+            logs.append({"level": "INFO", "text": stdout.strip()[:1000]})
+        if stderr.strip():
+            logs.append({"level": "WARN", "text": stderr.strip()[:1000]})
     else:
         logs = [
             {
@@ -129,7 +139,7 @@ def execute_build_and_verify(
     if cfg.execution_mode == "docker":
         if not cfg.cpp_build_image:
             raise RuntimeError("WORKER_EXECUTION_MODE=docker requires CPP_BUILD_IMAGE")
-        cmd = _build_docker_run_cmd(
+        exit_code, _stdout, _stderr = _run_docker_container(
             settings=cfg,
             image=cfg.cpp_build_image,
             run_id=run_id,
@@ -140,8 +150,6 @@ def execute_build_and_verify(
             },
             inner_cmd=["/bin/bash", "-lc", f"echo 'make -j{cfg.make_jobs_cap}'"],
         )
-        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
-        exit_code = proc.returncode
         logs = [
             {
                 "level": "MAKE",
