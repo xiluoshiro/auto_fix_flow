@@ -649,13 +649,14 @@ class PipelineOrchestrator:
                 else None
             )
 
-            # Execute stage adapter synchronously (fast in mock mode) to obtain log specs & artifacts
+            # Execute stage adapter via worker thread so blocking Celery/opencode calls never freeze SSE/API
             stage_artifacts: dict[str, object] = {}
             drifted = False
             logs_to_stream: list[LogSpec] = []
 
             if stage_key == "intake":
-                logs_to_stream, judge = self.adapters.fastgpt.analyze_intake(
+                logs_to_stream, judge = await asyncio.to_thread(
+                    self.adapters.fastgpt.analyze_intake,
                     ticket_id=run_snapshot["ticket_id"],
                     t_version=run_snapshot["t_version"],
                     base_branch=run_snapshot["base_branch"],
@@ -666,7 +667,8 @@ class PipelineOrchestrator:
                 stage_artifacts["judge_json"] = judge.model_dump(by_alias=True)
 
             elif stage_key == "reproduce_t_version":
-                repro = self.adapters.sandbox.run_t_version_repro(
+                repro = await asyncio.to_thread(
+                    self.adapters.sandbox.run_t_version_repro,
                     run_id=run_id,
                     ticket_id=run_snapshot["ticket_id"],
                     t_version=run_snapshot["t_version"],
@@ -679,7 +681,8 @@ class PipelineOrchestrator:
                 stage_artifacts["runner_node"] = repro.runner_node
 
             elif stage_key == "build_and_fix":
-                agent_res = self.adapters.coding_agent.generate_fix_patch(
+                agent_res = await asyncio.to_thread(
+                    self.adapters.coding_agent.generate_fix_patch,
                     run_id=run_id,
                     ticket_id=run_snapshot["ticket_id"],
                     description=run_snapshot["description"],
@@ -703,7 +706,8 @@ class PipelineOrchestrator:
                         )
                         stage_artifacts["guard_failed"] = "; ".join(guard.errors)
                     else:
-                        verify = self.adapters.sandbox.build_and_verify_patch(
+                        verify = await asyncio.to_thread(
+                            self.adapters.sandbox.build_and_verify_patch,
                             run_id=run_id,
                             ticket_id=run_snapshot["ticket_id"],
                             base_branch=run_snapshot["base_branch"],
@@ -721,7 +725,8 @@ class PipelineOrchestrator:
                         )
 
             elif stage_key == "targeted_check":
-                chk = self.adapters.sandbox.run_targeted_check(
+                chk = await asyncio.to_thread(
+                    self.adapters.sandbox.run_targeted_check,
                     run_id=run_id,
                     deployment_topology=run_snapshot["deployment_topology"],
                     build_mode=run_snapshot["build_mode"],
@@ -734,7 +739,8 @@ class PipelineOrchestrator:
                 ]
 
             elif stage_key == "jenkins_full_ci":
-                logs_to_stream, j_info = self.adapters.jenkins.trigger_full_ci(
+                logs_to_stream, j_info = await asyncio.to_thread(
+                    self.adapters.jenkins.trigger_full_ci,
                     repo_url=run_snapshot["fork_repo_url"],
                     branch=f"ai-check/{run_snapshot['ticket_id']}",
                     baseline_branch=run_snapshot["base_branch"],
@@ -746,7 +752,8 @@ class PipelineOrchestrator:
 
             elif stage_key == "create_mr":
                 fork_fix_branch = f"ai-fix/{run_snapshot['ticket_id']}"
-                logs_to_stream, mr_info = self.adapters.git.create_draft_mr(
+                logs_to_stream, mr_info = await asyncio.to_thread(
+                    self.adapters.git.create_draft_mr,
                     repo_key=run_snapshot["repo_key"],
                     repo_url=run_snapshot["repo_url"],
                     fork_repo_url=run_snapshot["fork_repo_url"],
@@ -1280,20 +1287,28 @@ class PipelineOrchestrator:
                     stages_state = copy.deepcopy(run_orm.stages_state_json or {})
                     fix_meta = stages_state["build_and_fix"]
                     attempt_num = max(1, int(fix_meta.get("currentAttempt", 1)))
-                    now_str = _now_datetime()
+                    ticket_id = run_orm.ticket_id
+                    base_branch = run_orm.base_branch
+                    build_mode = run_orm.build_mode
 
-                    verify = self.adapters.sandbox.build_and_verify_patch(
-                        run_id=run_id,
-                        ticket_id=run_orm.ticket_id,
-                        base_branch=run_orm.base_branch,
-                        build_mode=run_orm.build_mode,
-                        attempt=attempt_num,
-                        patch_content=patch_content,
-                        cmake_decision=cmake_decision,
-                    )
-                    self._persist_patch_artifact(
-                        run_id, "build_and_fix", attempt_num, verify.patch_content
-                    )
+                verify = await asyncio.to_thread(
+                    self.adapters.sandbox.build_and_verify_patch,
+                    run_id=run_id,
+                    ticket_id=ticket_id,
+                    base_branch=base_branch,
+                    build_mode=build_mode,
+                    attempt=attempt_num,
+                    patch_content=patch_content,
+                    cmake_decision=cmake_decision,
+                )
+                self._persist_patch_artifact(
+                    run_id, "build_and_fix", attempt_num, verify.patch_content
+                )
+
+                with self.session_factory() as db:
+                    run_orm = db.get(PipelineRunORM, run_id)
+                    assert run_orm is not None
+                    now_str = _now_datetime()
 
                     att = (
                         db.query(StageAttemptORM)

@@ -11,6 +11,12 @@ services:
     volumes:
       - pg_data:/var/lib/postgresql/data
 
+  valkey:
+    image: valkey/valkey:7.2
+    restart: unless-stopped
+    ports:
+      - "24379:6379"
+
   backend:
     build:
       context: ./backend
@@ -18,11 +24,15 @@ services:
     restart: unless-stopped
     depends_on:
       - postgres
+      - valkey
     ports:
       - "24800:24800"
     environment:
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-autofix}:${POSTGRES_PASSWORD:-autofix_dev}@postgres:5432/${POSTGRES_DB:-autofixflow}
       ADAPTER_MODE: ${ADAPTER_MODE:-mock}
+      SANDBOX_DISPATCH_MODE: ${SANDBOX_DISPATCH_MODE:-celery}
+      CELERY_BROKER_URL: redis://valkey:6379/0
+      CELERY_RESULT_BACKEND: redis://valkey:6379/0
       ARTIFACT_DIR: /data/artifacts
       MAX_STAGE_RETRIES: ${MAX_STAGE_RETRIES:-3}
       MOCK_STEP_DELAY_MS: ${MOCK_STEP_DELAY_MS:-600}
@@ -30,9 +40,29 @@ services:
       ENABLE_MOCK_ROLE_SWITCH: ${ENABLE_MOCK_ROLE_SWITCH:-true}
       ENABLE_MOCK_TRIGGER: ${ENABLE_MOCK_TRIGGER:-true}
       WEBHOOK_TOKEN: ${WEBHOOK_TOKEN:-}
-      RUNNER_TOKEN: ${RUNNER_TOKEN:-}
+      RUNNER_TOKEN: ${RUNNER_TOKEN:-dev-runner-token}
     volumes:
       - artifact_data:/data/artifacts
+
+  worker:
+    build:
+      context: ./worker
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - valkey
+      - backend
+    environment:
+      VALKEY_URL: redis://valkey:6379/0
+      CELERY_RESULT_BACKEND: redis://valkey:6379/0
+      CONTROL_PLANE_URL: http://backend:24800
+      RUNNER_TOKEN: ${RUNNER_TOKEN:-dev-runner-token}
+      RUNNER_NODE_ID: node-build-04
+      RUNNER_HOSTNAME: dev-worker-04.local
+      RUNNER_QUEUES: cpp_build,t_repro
+      RUNNER_CONCURRENCY: 1
+      MAKE_JOBS_CAP: 4
+      WORKER_EXECUTION_MODE: mock
 
   frontend:
     build:

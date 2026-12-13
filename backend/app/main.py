@@ -30,7 +30,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         session_factory = build_session_factory(engine)
         seed_initial_data(session_factory, cfg)
 
-        adapters = build_adapters(cfg.adapter_mode)
+        adapters = build_adapters(cfg.adapter_mode, cfg)
         event_bus = SSEEventBus()
         orchestrator = PipelineOrchestrator(
             session_factory=session_factory,

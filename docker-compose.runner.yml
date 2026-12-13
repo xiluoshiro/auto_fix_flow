@@ -1,0 +1,14 @@
+version: "3.7"
+
+services:
+  runner-worker:
+    image: autofixflow-worker:latest
+    restart: unless-stopped
+    env_file:
+      - .env.runner
+    environment:
+      DOCKER_API_VERSION: ${DOCKER_API_VERSION:-1.39}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${HOST_CCACHE_DIR:-/var/lib/autofix/ccache}:${CCACHE_DIR:-/var/lib/autofix/ccache}
+      - ${HOST_WORKSPACES_DIR:-/var/lib/autofix/workspaces}:${WORKSPACES_DIR:-/var/lib/autofix/workspaces}

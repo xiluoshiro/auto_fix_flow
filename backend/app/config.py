@@ -28,6 +28,17 @@ class Settings:
     fixed_repo_url: str = "https://git.internal.local/upstream/core-storage-engine.git"
     fixed_fork_repo_url: str = "https://git.internal.local/autofix-bot/core-storage-engine.git"
     default_base_branch: str = "dev_storage"
+    sandbox_dispatch_mode: str = "local"
+    celery_broker_url: str = "redis://valkey:6379/0"
+    celery_result_backend: str = "redis://valkey:6379/0"
+    celery_always_eager: bool = False
+    celery_task_timeout_sec: int = 3600
+    coding_agent_mode: str = "mock"
+    opencode_bin: str = ""
+    opencode_model: str = ""
+    opencode_workspace_dir: str = ""
+    opencode_timeout_sec: int = 180
+    opencode_auto_approve: bool = True
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -52,4 +63,15 @@ class Settings:
                 "https://git.internal.local/autofix-bot/core-storage-engine.git",
             ),
             default_base_branch=os.getenv("DEFAULT_BASE_BRANCH", "dev_storage"),
+            sandbox_dispatch_mode=os.getenv("SANDBOX_DISPATCH_MODE", "local").strip().lower(),
+            celery_broker_url=os.getenv("CELERY_BROKER_URL", "redis://valkey:6379/0"),
+            celery_result_backend=os.getenv("CELERY_RESULT_BACKEND", "redis://valkey:6379/0"),
+            celery_always_eager=_parse_bool(os.getenv("CELERY_ALWAYS_EAGER"), False),
+            celery_task_timeout_sec=int(os.getenv("CELERY_TASK_TIMEOUT_SEC", "3600")),
+            coding_agent_mode=os.getenv("CODING_AGENT_MODE", "mock").strip().lower(),
+            opencode_bin=os.getenv("OPENCODE_BIN", "").strip(),
+            opencode_model=os.getenv("OPENCODE_MODEL", "").strip(),
+            opencode_workspace_dir=os.getenv("OPENCODE_WORKSPACE_DIR", "").strip(),
+            opencode_timeout_sec=int(os.getenv("OPENCODE_TIMEOUT_SEC", "180")),
+            opencode_auto_approve=_parse_bool(os.getenv("OPENCODE_AUTO_APPROVE"), True),
         )

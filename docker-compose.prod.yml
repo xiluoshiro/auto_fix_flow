@@ -1,0 +1,80 @@
+version: "3.7"
+
+services:
+  postgres:
+    image: postgres:15-bullseye
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-autofixflow}
+      POSTGRES_USER: ${POSTGRES_USER:-autofix}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_pg}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+
+  valkey:
+    image: valkey/valkey:7.2
+    restart: unless-stopped
+    ports:
+      - "${VALKEY_PORT:-24379}:6379"
+    volumes:
+      - valkey_data:/data
+
+  backend:
+    image: autofixflow-backend:latest
+    restart: unless-stopped
+    depends_on:
+      - postgres
+      - valkey
+    ports:
+      - "${BACKEND_PORT:-24800}:24800"
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-autofix}:${POSTGRES_PASSWORD:-change_me_pg}@postgres:5432/${POSTGRES_DB:-autofixflow}
+      ADAPTER_MODE: ${ADAPTER_MODE:-prod}
+      SANDBOX_DISPATCH_MODE: ${SANDBOX_DISPATCH_MODE:-celery}
+      CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://valkey:6379/0}
+      CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:-redis://valkey:6379/0}
+      ARTIFACT_DIR: /data/artifacts
+      MAX_STAGE_RETRIES: ${MAX_STAGE_RETRIES:-3}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
+      ENABLE_MOCK_ROLE_SWITCH: ${ENABLE_MOCK_ROLE_SWITCH:-false}
+      ENABLE_MOCK_TRIGGER: ${ENABLE_MOCK_TRIGGER:-false}
+      WEBHOOK_TOKEN: ${WEBHOOK_TOKEN:-}
+      RUNNER_TOKEN: ${RUNNER_TOKEN:-change_me_runner_token}
+      FIXED_REPO_KEY: ${FIXED_REPO_KEY:-core-storage-engine}
+      FIXED_REPO_URL: ${FIXED_REPO_URL:-https://git.internal.local/upstream/core-storage-engine.git}
+      FIXED_FORK_REPO_URL: ${FIXED_FORK_REPO_URL:-https://git.internal.local/autofix-bot/core-storage-engine.git}
+      DEFAULT_BASE_BRANCH: ${DEFAULT_BASE_BRANCH:-dev_storage}
+      CODING_AGENT_MODE: ${CODING_AGENT_MODE:-prod}
+      OPENCODE_BIN: ${OPENCODE_BIN:-}
+      OPENCODE_MODEL: ${OPENCODE_MODEL:-}
+      OPENCODE_AUTO_APPROVE: ${OPENCODE_AUTO_APPROVE:-true}
+      INTERNAL_GIT_API_BASE: ${INTERNAL_GIT_API_BASE:-}
+      INTERNAL_GIT_PAT: ${INTERNAL_GIT_PAT:-}
+      INTERNAL_GIT_USER: ${INTERNAL_GIT_USER:-}
+      JENKINS_BASE_URL: ${JENKINS_BASE_URL:-}
+      JENKINS_USER: ${JENKINS_USER:-}
+      JENKINS_API_TOKEN: ${JENKINS_API_TOKEN:-}
+      JENKINS_JOB_NAME: ${JENKINS_JOB_NAME:-}
+      FASTGPT_BASE_URL: ${FASTGPT_BASE_URL:-}
+      FASTGPT_KEY_INTAKE: ${FASTGPT_KEY_INTAKE:-}
+      FASTGPT_KEY_CI_TRIAGE: ${FASTGPT_KEY_CI_TRIAGE:-}
+      FASTGPT_KEY_KB_INGEST: ${FASTGPT_KEY_KB_INGEST:-}
+      IM_BOT_WEBHOOK_URL: ${IM_BOT_WEBHOOK_URL:-}
+      IM_BOT_TOKEN: ${IM_BOT_TOKEN:-}
+    volumes:
+      - artifact_data:/data/artifacts
+
+  frontend:
+    image: autofixflow-frontend:latest
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${FRONTEND_PORT:-24180}:80"
+    volumes:
+      - ./frontend/config.prod.js:/usr/share/nginx/html/config.js:ro
+
+volumes:
+  pg_data:
+  valkey_data:
+  artifact_data:

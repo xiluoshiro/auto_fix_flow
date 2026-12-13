@@ -29,6 +29,7 @@ htmlcov/
 !.env.example
 *.tar
 *.tar.gz
+/offline_bundle/
 /artifacts/
 /data/
 
