@@ -122,10 +122,10 @@ index 4b9c210..8e7d341 100644
    }
    return evicted;
  }
-diff --git a/src/network/heartbeat_worker.cpp b/src/network/heartbeat_worker.cpp
+diff --git a/src/worker/heartbeat_worker.cpp b/src/worker/heartbeat_worker.cpp
 index 7f31c09..22b8e41 100644
---- a/src/network/heartbeat_worker.cpp
-+++ b/src/network/heartbeat_worker.cpp
+--- a/src/worker/heartbeat_worker.cpp
++++ b/src/worker/heartbeat_worker.cpp
 @@ -71,7 +71,9 @@ void HeartbeatWorker::runSweepTick() {
    const uint64_t now_ms = clock_->nowMillis();
    if (session_mgr_ == nullptr) {
@@ -133,9 +133,11 @@ index 7f31c09..22b8e41 100644
    }
 -  const size_t evicted = session_mgr_->evictExpired(now_ms);
 -  metrics_->recordEvicted(evicted);
-+  const size_t evicted = session_mgr_->evictExpired(now_ms);
-+  if (evicted > 0 && metrics_ != nullptr) {
-+    metrics_->recordEvicted(evicted);
++  if (running_.load()) {
++    const size_t evicted = session_mgr_->evictExpired(now_ms);
++    if (evicted > 0 && metrics_ != nullptr) {
++      metrics_->recordEvicted(evicted);
++    }
 +  }
  }
 `;
