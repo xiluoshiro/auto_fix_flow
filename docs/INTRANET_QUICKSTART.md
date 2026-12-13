@@ -46,12 +46,9 @@
 powershell -ExecutionPolicy Bypass -File .\scripts\export_offline_bundle.ps1
 ```
 
-脚本会关闭 BuildKit（确保兼容 Docker 18）、构建并保存以下 5 个镜像到 `offline_bundle/autofixflow-images.tar`，并附带 `SHA256SUMS.txt`、Compose 模板和胶水脚本：
-* `autofixflow-frontend:latest`
-* `autofixflow-backend:latest`
-* `autofixflow-worker:latest`
-* `postgres:15-bullseye`
-* `valkey/valkey:7.2`
+脚本会关闭 BuildKit（确保兼容 Docker 18）、构建并保存以下镜像到 `offline_bundle/`，并附带 `SHA256SUMS.txt`、Compose 模板、胶水脚本与**不含 `node_modules` 的干净 `frontend/` 源码**：
+* `autofixflow-images.tar`：包含运行时 5 个镜像（`autofixflow-frontend:latest`、`autofixflow-backend:latest`、`autofixflow-worker:latest`、`postgres:15-bullseye`、`valkey/valkey:7.2`）
+* `autofixflow-frontend-builder.tar`：包含已预装 Linux x64 依赖的 **`autofixflow-frontend-builder:latest`** 构建镜像（用于内网离线改前端页面）
 
 ### 2. 内网每台机器导入镜像
 
@@ -182,3 +179,25 @@ docker-compose -f docker-compose.prod.yml up -d backend
 | **前端页面收不到实时日志** | 检查上游网关/Nginx 是否对 `/api/v1/stream` 与 `/api/v1/runs/*/stream` 开启了 `proxy_buffering off;`。 |
 | **Worker 启动后「构建节点」页看不到** | 在机器 2 执行 `docker logs <worker容器>`，排查机器 2 能否连通 `CONTROL_PLANE_URL` 的 `24800` 端口及 `RUNNER_TOKEN` 是否一致。 |
 | **增量编译偶发找不到新加文件** | [cmake_build.py](file:///d:/Code/PythonCode/10%20AutoFixFlow/scripts/intranet_glue/cmake_build.py) 会在 `A/D/R` 或 `CMakeLists.txt` 变更及缓存报错时自动兜底重跑 `cmake`；也可在详情页勾选「保留现场」登录节点检查 `/var/lib/autofix/workspaces/<run_id>`。 |
+
+---
+
+## 七、 内网离线修改与重打包前端（方案 A）
+
+> **注意**：切勿将 Windows 外网机的 `frontend/node_modules/` 拷入 CentOS 7（含跨平台原生二进制）。内网请直接使用随包导出的 **`autofixflow-frontend-builder:latest`** Linux 构建镜像，**完全无需宿主机安装 Node/npm、无需联网**。
+
+1. **修改前端源码**：直接编辑 `offline_bundle/frontend/src/` 下的页面、样式或组件代码。
+2. **一键离线编译并重打静态镜像**：
+   ```bash
+   cd offline_bundle
+   bash rebuild_frontend_offline.sh --pack-image
+   ```
+   该脚本会挂载 `frontend/src`、`public`、`index.html`、`dist` 与配置文件到 `autofixflow-frontend-builder:latest` 执行 `npm run build`，再基于本地 `autofixflow-frontend:latest` 零联网更新静态产物。
+3. **重启生效**：
+   ```bash
+   docker-compose -f docker-compose.prod.yml up -d frontend
+   ```
+   *(若不想重打镜像，也可只运行 `bash rebuild_frontend_offline.sh` 产出新 `frontend/dist/`，并在 `docker-compose.prod.yml` 的 `frontend.volumes` 中新增挂载 `- ./frontend/dist:/usr/share/nginx/html:ro`；注意此方式需把 `config.prod.js` 放在 `dist/config.js` 或继续保留其单独挂载行。)*
+4. **约束提醒**：
+   * 仅改业务代码/样式/交互时上述流程 100% 离线可用；若需**新增第三方 npm 包**，需连接内网 npm 私服或由外网重新导出 `autofixflow-frontend-builder.tar`。
+   * 新增前端展示字段或操作时，请保持与 [pipeline.ts](file:///d:/Code/PythonCode/10%20AutoFixFlow/frontend/src/types/pipeline.ts)、[schemas.py](file:///d:/Code/PythonCode/10%20AutoFixFlow/backend/app/schemas.py) 及 [openapi.yaml](file:///d:/Code/PythonCode/10%20AutoFixFlow/contracts/openapi.yaml) 一致，且不要引入外网 CDN 链接。
